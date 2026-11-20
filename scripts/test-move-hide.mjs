@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { applyConfig } from '../utils/playlistConfig.js'
+import { applyConfig, collectGroupConflicts } from '../utils/playlistConfig.js'
 
 for (const k of ['log', 'info', 'warn']) {
   const orig = console[k]
@@ -78,12 +78,21 @@ const extract = name => {
   assert.ok(m, `web/admin.html 里找不到 ${name}`)
   return m[0]
 }
-const hiddenArea = new Function(`
-  let myPlaylistConfig, myPlaylistOriginalData
+const adminFns = new Function(`
+  let myPlaylistConfig, myPlaylistOriginalData, myPlaylistHiddenCustomGroups
   const isSystemAnnouncementGroup = () => false
-  ${['isGroupHiddenByConfig', 'isChannelHiddenById', 'channelMovedTo', 'hiddenAreaGroups'].map(extract).join('\n')}
-  return (cfg, data) => { myPlaylistConfig = cfg; myPlaylistOriginalData = data; return hiddenAreaGroups() }
+  ${['isGroupHiddenByConfig', 'isChannelHiddenById', 'channelMovedTo', 'hiddenCustomGroupNames',
+     'setCustomGroupHidden', 'hiddenAreaChannelKey', 'hiddenAreaGroups'].map(extract).join('\n')}
+  return {
+    hiddenArea: (cfg, data, served = []) => {
+      myPlaylistConfig = cfg; myPlaylistOriginalData = data; myPlaylistHiddenCustomGroups = served
+      return hiddenAreaGroups()
+    },
+    setCustomGroupHidden,
+    hiddenAreaChannelKey,
+  }
 `)()
+const { hiddenArea, setCustomGroupHidden, hiddenAreaChannelKey } = adminFns
 const groups3 = () => ([
   { name: 'A', channels: [{ id: 'x1', name: 'X1' }, { id: 'x2', name: 'X2' }, { id: 'x3', name: 'X3' }] },
   { name: 'C', channels: [{ id: 'y1', name: 'Y' }] },
@@ -123,4 +132,175 @@ check('整组隐藏的分组被全部移空 → 整组条目仍在（还能恢�
   assert.deepEqual(area(cfg), [['A', []]])
 })
 
-console.log(`\n全部通过：${passed}/12 ✅`)
+// ---- 自定义分组整组隐藏：customGroups[].hidden，按「最终落到哪个分组」判 ----
+// 服务端 applyConfig 和前端 setCustomGroupHidden / hiddenAreaGroups 串起来跑：前端写配置、服务端出列表、前端用服务端给的那份列「已隐藏」
+const groups4 = () => ([
+  { name: 'A', channels: [{ id: 'x1', name: 'X1' }, { id: 'x2', name: 'X2' }] },
+  { name: 'C', channels: [{ id: 'y1', name: 'Y' }] },
+  // 自定义源直接把分组写成自定义分组名时，interface.txt 里就有一个同名的源分组
+  { name: '收藏', channels: [{ id: 'z1', name: 'Z' }] },
+])
+const withServed = cfg => {
+  const served = []
+  const shown = applyConfig(groups4(), cfg, { hiddenCustomGroups: served })
+  return { shown: Object.fromEntries(shown.map(g => [g.name, g.channels.map(c => c.name)])), order: shown.map(g => g.name), served }
+}
+const favCfg = () => {
+  const cfg = base()
+  cfg.customGroups = [{ name: '收藏' }, { name: '空组' }]
+  cfg.groupOrder = ['收藏', 'A', '空组', 'C']
+  cfg.channelGroupMap = { 'A::x1': '收藏' }
+  return cfg
+}
+
+check('隐藏自定义分组：移进来的、源里同名分组的频道都不输出，空分组也不补；别的分组不受影响', () => {
+  const cfg = favCfg()
+  setCustomGroupHidden(cfg, '收藏', true)
+  setCustomGroupHidden(cfg, '空组', true)
+  const { shown, served } = withServed(cfg)
+  assert.deepEqual(shown, { A: ['X2'], C: ['Y'] })
+  assert.deepEqual(served.map(g => [g.name, g.channels.map(c => c.name).sort()]), [['收藏', ['X1', 'Z']], ['空组', []]])
+  // 服务端给的频道带着原始分组，前端按它拼 key，拿条目名「收藏」拼会写成 收藏::x1 这种孤儿键
+  assert.equal(hiddenAreaChannelKey(served[0], 'x1'), 'A::x1')
+  assert.equal(hiddenAreaChannelKey(served[0], 'z1'), '收藏::z1')
+})
+
+check('「已隐藏」区：自定义分组排在整组隐藏的源分组之后、单独隐藏的频道之前；单独隐藏过的不重复列', () => {
+  const cfg = favCfg()
+  cfg.channelGroupMap['C::y1'] = '收藏'
+  cfg.hiddenChannels = ['C::y1']
+  cfg.deletedGroups = ['A']
+  setCustomGroupHidden(cfg, '收藏', true)
+  setCustomGroupHidden(cfg, '空组', true)
+  const { served } = withServed(cfg)
+  const view = hiddenArea(cfg, groups4(), served)
+    .map(g => [g.name + (g.isPartialDelete ? ' (隐藏频道)' : g.isCustomHidden ? ' (自定义)' : ''), g.channels.map(c => c.name).sort()])
+  assert.deepEqual(view, [['A', ['X2']], ['收藏 (自定义)', ['X1', 'Z']], ['空组 (自定义)', []], ['C (隐藏频道)', ['Y']]])
+})
+
+check('恢复自定义分组：频道和位置原样回来，配置里不留 hidden 字段', () => {
+  const cfg = favCfg()
+  const before = withServed(cfg)
+  setCustomGroupHidden(cfg, '收藏', true)
+  setCustomGroupHidden(cfg, '收藏', false)
+  assert.deepEqual(cfg.customGroups, [{ name: '收藏' }, { name: '空组' }])
+  assert.deepEqual(withServed(cfg).shown, before.shown)
+  assert.deepEqual(withServed(cfg).order, before.order)
+})
+
+check('从隐藏的自定义分组里移出频道（按原始分组写 channelGroupMap）→ 出现在目标分组', () => {
+  const cfg = favCfg()
+  setCustomGroupHidden(cfg, '收藏', true)
+  const { served } = withServed(cfg)
+  cfg.channelGroupMap[hiddenAreaChannelKey(served[0], 'x1')] = 'C'
+  cfg.channelGroupMap[hiddenAreaChannelKey(served[0], 'z1')] = 'C'
+  assert.deepEqual(withServed(cfg).shown.C.sort(), ['X1', 'Y', 'Z'])
+  assert.deepEqual(withServed(cfg).served[0].channels, [])
+})
+
+check('老格式字符串条目：隐藏时转成对象，恢复后不带 hidden', () => {
+  const cfg = base(); cfg.customGroups = ['收藏', '其它']; cfg.channelGroupMap = { 'A::x1': '收藏' }
+  setCustomGroupHidden(cfg, '收藏', true)
+  assert.deepEqual(cfg.customGroups, [{ name: '收藏', hidden: true }, '其它'])
+  assert.equal('收藏' in withServed(cfg).shown, false)
+  setCustomGroupHidden(cfg, '收藏', false)
+  assert.deepEqual(cfg.customGroups, [{ name: '收藏' }, '其它'])
+  assert.deepEqual(withServed(cfg).shown['收藏'].sort(), ['X1', 'Z'])
+})
+
+check('隐藏的自定义分组仍占着名字：再建同名分组会被服务端拦下', () => {
+  const cfg = favCfg()
+  setCustomGroupHidden(cfg, '空组', true)
+  // 和保存接口一样只看「这次新引入」的重名（样例里「收藏」本来就和源分组同名，是旧冲突）
+  const existing = new Set(collectGroupConflicts(groups4(), cfg).map(c => c.name))
+  cfg.customGroups.push({ name: '空组' })
+  assert.deepEqual(collectGroupConflicts(groups4(), cfg).map(c => c.name).filter(n => !existing.has(n)), ['空组'])
+})
+
+check('源分组的通配隐藏（体育-*）管不到同前缀的自定义分组，自定义分组的隐藏也不写进 deletedGroups', () => {
+  const cfg = base()
+  cfg.customGroups = [{ name: '体育-收藏' }]
+  cfg.channelGroupMap = { 'A::x1': '体育-收藏' }
+  cfg.deletedGroups = ['体育-*']
+  assert.deepEqual(withServed(cfg).shown['体育-收藏'], ['X1'])
+  setCustomGroupHidden(cfg, '体育-收藏', true)
+  assert.deepEqual(cfg.deletedGroups, ['体育-*'])
+  assert.equal('体育-收藏' in withServed(cfg).shown, false)
+})
+
+// ---- 批量整组隐藏（「只保留此分组」和左栏多选共用 groupHidePlanItem + writeGroupHidePlan）----
+// 前端拿服务端出的显示列表逐组算计划、写配置，再交给服务端 applyConfig 看这些分组是不是真的不见了
+const planFns = new Function(`
+  let myPlaylistConfig, myPlaylistOriginalData
+  const isSystemAnnouncementGroup = g => g?.name === '公告'
+  ${['isGroupHiddenByConfig', 'getCustomGroupNames', 'isCustomGroupName', 'setCustomGroupHidden',
+     'groupHidePlanItem', 'writeGroupHidePlan'].map(extract).join('\n')}
+  return {
+    planFor: (cfg, data, names) => {
+      myPlaylistConfig = cfg; myPlaylistOriginalData = data
+      return names.map(name => groupHidePlanItem({ name, channels: [] }))
+    },
+    writeGroupHidePlan,
+  }
+`)()
+const groups5 = () => ([
+  { name: '央视', channels: [{ id: 'a1', name: 'CCTV1' }] },
+  { name: '卫视', channels: [{ id: 'b1', name: '湖南' }] },
+  { name: '体育-今天', channels: [{ id: 'c1', name: '赛事' }] },
+  { name: '电影', channels: [{ id: 'd1', name: '片' }] },
+])
+const base5 = () => ({ ...base(), customGroups: [] })   // base() 带的空自定义分组 B 会出现在列表里
+const shown5 = cfg => Object.fromEntries(applyConfig(groups5(), cfg).map(g => [g.name, g.channels.map(c => c.name)]))
+const hideBatch = (cfg, names) => {
+  const plan = planFns.planFor(cfg, groups5(), names)
+  planFns.writeGroupHidePlan(cfg, plan.filter(item => !item.skip))
+  return plan
+}
+
+check('批量隐藏两个源分组：按原始分组名写 deletedGroups，改名和 groupOrder 不动，恢复后原样回来', () => {
+  const cfg = base5()
+  cfg.groupRenameMap = { 卫视: '地方台' }
+  cfg.groupOrder = ['电影', '地方台', '央视', '体育-今天']
+  const before = applyConfig(groups5(), cfg).map(g => g.name)
+  hideBatch(cfg, ['地方台', '电影'])
+  assert.deepEqual(cfg.deletedGroups, ['卫视', '电影'])
+  assert.deepEqual(Object.keys(shown5(cfg)).sort(), ['体育-今天', '央视'].sort())
+  assert.deepEqual(cfg.groupRenameMap, { 卫视: '地方台' })
+  assert.deepEqual(cfg.groupOrder, ['电影', '地方台', '央视', '体育-今天'])
+  cfg.deletedGroups = []
+  assert.deepEqual(applyConfig(groups5(), cfg).map(g => g.name), before)
+})
+
+check('改名套改名（央视→卫视、卫视→省台）：隐藏显示名「卫视」只藏原来的央视，「省台」留着', () => {
+  const cfg = base5()
+  cfg.groupRenameMap = { 央视: '卫视', 卫视: '省台' }
+  const plan = hideBatch(cfg, ['卫视'])
+  assert.deepEqual(plan, [{ name: '卫视', originals: ['央视'] }])
+  assert.equal('卫视' in shown5(cfg), false)
+  assert.deepEqual(shown5(cfg)['省台'], ['湖南'])
+})
+
+check('不能整组隐藏的跳过：未分组、公告、只由移入频道凑成的分组、原分组已被规则盖住的', () => {
+  const cfg = base5()
+  cfg.deletedGroups = ['体育-*']
+  cfg.channelGroupMap = { '央视::a1': '体育-今天', '电影::d1': '新组' }
+  const plan = hideBatch(cfg, ['未分组', '公告', '新组', '体育-今天'])
+  assert.deepEqual(plan.map(item => [item.name, item.skip]),
+    [['未分组', 'ungrouped'], ['公告', 'announcement'], ['新组', 'synthetic'], ['体育-今天', 'covered']])
+  // 规则已经盖住的不补「体育-今天」精确条目，凑出来的「新组」也不写（免得以后源里真出现同名分组被悄悄藏掉）
+  assert.deepEqual(cfg.deletedGroups, ['体育-*'])
+})
+
+check('批量里带自定义分组：打 hidden 标记、不写 deletedGroups；重复隐藏不留重复条目', () => {
+  const cfg = base5()
+  cfg.customGroups = [{ name: '收藏' }]
+  cfg.channelGroupMap = { '央视::a1': '收藏' }
+  cfg.deletedGroups = ['电影']
+  hideBatch(cfg, ['收藏', '卫视'])
+  hideBatch(cfg, ['卫视'])
+  assert.deepEqual(cfg.customGroups, [{ name: '收藏', hidden: true }])
+  assert.deepEqual(cfg.deletedGroups, ['电影', '卫视'])
+  assert.deepEqual(Object.keys(shown5(cfg)), ['体育-今天'])
+})
+
+console.log(`\n全部通过：${passed}/23 ✅`)

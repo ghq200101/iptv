@@ -1,1 +1,5 @@
+# 部署脚本用 LF，避免在 Windows 上被转成 CRLF
 deploy/* text eol=lf
+
+# Keep the pinned upstream snapshot byte-identical (SHA256 verified by worker.py).
+extractors/yangshipin/cast/vendor/ysp-live.py -whitespace
