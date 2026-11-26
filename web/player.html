@@ -204,8 +204,13 @@
 
         // 频道入口拿不到地址时回 HTTP 200 + 一行中文原因（#131 定的兼容行为），hls.js 只会报
         // manifestParsingError。把这行原因取出来直接显示（issue #140）；开头的频道 ID 对用户没意义，去掉。
+        // 403 / 404 / 502 这类出错状态，hls.js 不把正文放进 response.data，只给 XHR（networkDetails），
+        // 本机的中文说明要从那里读；上游 CDN 的 HTML 拒绝页照旧不显示（#244）。
         function hlsServerReason(data) {
-            const body = data && data.response && data.response.data;
+            let body = data && data.response && data.response.data;
+            if (typeof body !== 'string') {
+                try { body = data && data.networkDetails && data.networkDetails.responseText; } catch (e) { body = ''; }
+            }
             if (typeof body !== 'string') return '';
             const text = body.trim();
             if (!text || text.length > 300 || text.startsWith('#EXTM3U') || text.startsWith('<')) return '';
@@ -280,7 +285,7 @@
                         type: videoType,
                         customType: {
                             flv: function(video) {
-                                if (!mpegts.getFeatureList().mseLivePlayback) { showError('当前浏览器不支持 FLV，请使用 VLC、IINA 等播放器'); return; }
+                                if (!mpegts.getFeatureList().mseLivePlayback) { showError('当前浏览器不支持 FLV，请复制地址用播放器打开'); return; }
                                 let engine, timer, stable, attempts = 0, closed = false;
                                 const destroy = () => { clearTimeout(stable); if (engine) { const old = engine; engine = null; old.off(mpegts.Events.ERROR, retry); old.off(mpegts.Events.LOADING_COMPLETE, retry); old.destroy(); } };
                                 const retry = () => {
@@ -361,7 +366,7 @@
                 
                 // 播放错误处理
                 dp.on('error', function () {
-                    showError('❌ 播放失败：该频道可能需要使用专业播放器（如VLC、PotPlayer）打开');
+                    showError('❌ 播放失败：该频道可能需要复制地址用播放器打开');
                 });
                 
             } catch (error) {
