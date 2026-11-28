@@ -74,6 +74,19 @@ function readCache(pid) {
  * @param {object} ctx  { account: { userId, token } }
  * @returns {Promise<{url: string, desc: string}>} url 为空串表示不可用，desc 是原因
  */
+/**
+ * 决定取流请求用哪个 fetch：
+ *   1. ctx.fetchUrl —— 回归测试的注入点，最高优先级，保持原有行为
+ *   2. config.proxyUrl —— 境外部署时配的境内代理（咪咕版权内容只对大陆 IP 开放）
+ *   3. 都不给 —— 返回 undefined，调用方退回 utils/net.js 的 fetchUrl（直连）
+ */
+export function pickFetchUrl(config = {}, ctx = {}) {
+  if (ctx.fetchUrl) return ctx.fetchUrl
+  const proxy = String((config && config.proxyUrl) || '').trim()
+  if (proxy) return createProxyFetch(proxy)
+  return undefined
+}
+
 export async function resolve(ref, ctx = {}) {
   const pid = ref
   const { userId, token } = cleanAccount(ctx.account?.userId, ctx.account?.token)
@@ -83,14 +96,11 @@ export async function resolve(ref, ctx = {}) {
   const rateType = config.rateType ?? 3
   const enableClientDispatch = config.enableClientDispatch === true
   const qualityOpts = { enableHDR: config.enableHDR, enableH265: config.enableH265 }
-  // 可注入的取流请求函数，只给回归测试用（scripts/test-migu-account.mjs）；正常播放不带
-  if (ctx.fetchUrl) qualityOpts.fetchUrl = ctx.fetchUrl
-  // 咪咕的版权内容只对大陆 IP 开放。部署在境外（美国等）时，取址接口会被拒，
-  // 表现为「网络超时或不可达」或「由于版权问题，该节目不可在当前地区播放」。
-  // 给模块单独配一条境内代理后，取址请求走它；播放时由 enableClientDispatch
-  // 返回调度地址、视频分片仍由播放器直连咪咕 CDN，过隧道的只有几十 KB。
-  // 注意这里不复用全局「网络代理」——那是给 YouTube / 海外频道用的境外节点，方向相反。
-  else if (config.proxyUrl) qualityOpts.fetchUrl = createProxyFetch(config.proxyUrl)
+  // 取流请求用哪个 fetch：测试注入 > 模块的境内代理 > 直连。
+  // 咪咕的版权内容只对大陆 IP 开放，境外部署必须配 proxyUrl；而项目的全局「网络代理」
+  // 是给 YouTube / 海外频道用的境外节点，方向相反，所以这里不复用它。
+  const injectedFetch = pickFetchUrl(config, ctx)
+  if (injectedFetch) qualityOpts.fetchUrl = injectedFetch
 
   const cached = readCache(pid)
   if (cached) return cached
