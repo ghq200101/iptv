@@ -19,6 +19,7 @@
 import { cleanAccount, get302URL, getAndroidURL, getAndroidURL720p, printStreamInfo, sendsAccount } from "./androidURL.js"
 import { noteAuth } from "./account.js"
 import { printDebug } from "../../utils/colorOut.js"
+import { createProxyFetch } from "./proxyFetch.js"
 
 // 键是裸 pid。过期条目只是不命中、不回收——这是搬家前的行为，不加 LRU/上限，
 // 那会改变「重启前一直命中」这个存量特性。
@@ -84,6 +85,12 @@ export async function resolve(ref, ctx = {}) {
   const qualityOpts = { enableHDR: config.enableHDR, enableH265: config.enableH265 }
   // 可注入的取流请求函数，只给回归测试用（scripts/test-migu-account.mjs）；正常播放不带
   if (ctx.fetchUrl) qualityOpts.fetchUrl = ctx.fetchUrl
+  // 咪咕的版权内容只对大陆 IP 开放。部署在境外（美国等）时，取址接口会被拒，
+  // 表现为「网络超时或不可达」或「由于版权问题，该节目不可在当前地区播放」。
+  // 给模块单独配一条境内代理后，取址请求走它；播放时由 enableClientDispatch
+  // 返回调度地址、视频分片仍由播放器直连咪咕 CDN，过隧道的只有几十 KB。
+  // 注意这里不复用全局「网络代理」——那是给 YouTube / 海外频道用的境外节点，方向相反。
+  else if (config.proxyUrl) qualityOpts.fetchUrl = createProxyFetch(config.proxyUrl)
 
   const cached = readCache(pid)
   if (cached) return cached

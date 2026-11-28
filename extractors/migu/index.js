@@ -240,6 +240,15 @@ export default {
       hint: '留空为游客模式。等同登录态，别外传。',
     },
     {
+      key: 'proxyUrl',
+      section: '咪咕账号（选填，决定可用画质上限）',
+      label: '取流代理（境外部署用）',
+      type: 'text',
+      env: 'mproxyUrl',
+      default: '',
+      hint: '咪咕的版权内容只对大陆 IP 开放。服务器在境外时，填一条境内 HTTP 代理（如 http://1.2.3.4:8888），取址请求会走它，播放仍由播放器直连咪咕 CDN。留空则直连。只影响本模块，不动「设置 → 网络代理」。',
+    },
+    {
       key: 'rateType',
       section: '画质与兼容性',
       label: '画质',
