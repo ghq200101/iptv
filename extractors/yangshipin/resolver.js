@@ -3,6 +3,7 @@ import { MANIFEST_TIMEOUT_MS, requestPlayUrls, selectWorkingManifest, UPSTREAM_H
 import { FILLER_PATH, LIBVLC_UA, libvlcPlaylist } from './libvlc-view.js'
 import { printYellow } from '../../utils/colorOut.js'
 import { createPlaylistHistory } from './playlist-history.js'
+import { createProxyFetchRaw } from './proxyFetch.js'
 import epg from './epg.js'
 
 /**
@@ -284,12 +285,15 @@ export function createResolver({
     let current = pending.get(ref)
     if (current) return current
     const epoch = generation
+    // 模块配了境内代理时，取票与取清单都走它；分片仍由播放器直连官方 CDN。
+    const proxyFetch = createProxyFetchRaw(ctx?.config?.proxyUrl)
+    const opts = proxyFetch ? { ...ctx, fetchImpl: proxyFetch } : ctx
     current = (async () => {
       let lastError
       const cached = cache.get(ref)
       if (cached && Number(ctx.now ?? Date.now()) < cached.expiresAt) {
         try {
-          const manifest = await select(cached.urls, ctx)
+          const manifest = await select(cached.urls, opts)
           if (epoch === generation) remember(ref, cached.urls, manifest, cached.expiresAt)
           return manifest
         } catch (error) {
@@ -299,8 +303,8 @@ export function createResolver({
       }
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const { urls } = await request(channel, ctx)
-          const manifest = await select(urls, ctx)
+          const { urls } = await request(channel, opts)
+          const manifest = await select(urls, opts)
           if (epoch === generation) remember(ref, urls, manifest, Number(ctx.now ?? Date.now()) + CACHE_MS)
           return manifest
         } catch (error) {
