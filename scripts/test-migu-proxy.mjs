@@ -23,7 +23,7 @@ import { join } from 'node:path'
 // resolve.js → androidURL.js → config.js 会读数据目录，指到临时目录避免碰真实数据
 process.env.mdataDir = mkdtempSync(join(tmpdir(), 'iptv-migu-proxy-test-'))
 
-const { pickFetchUrl } = await import('../extractors/migu/resolve.js')
+const { pickFetchUrl, needsProxyForCors } = await import('../extractors/migu/resolve.js')
 const { createProxyFetch } = await import('../extractors/migu/proxyFetch.js')
 
 let passed = 0
@@ -71,6 +71,32 @@ await test('createProxyFetch 对空地址也会失败得干净（不崩）', asy
   const f = createProxyFetch('')
   const got = await f('https://www.miguvideo.com/', {}, 1500)
   assert.equal(got, undefined)
+})
+
+await test('浏览器 UA 走全代理（咪咕不发 CORS 头，不代理就黑屏）', () => {
+  assert.equal(needsProxyForCors({ client: { ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' } }), true)
+  assert.equal(needsProxyForCors({ client: { ua: 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' } }), true)
+})
+
+await test('原生播放器 UA 直连（不再绕本机，省带宽也更快）', () => {
+  assert.equal(needsProxyForCors({ client: { ua: 'Televizo/1.1.2.5 (Linux;Android 11) ExoPlayerLib/2.18.1' } }), false)
+  assert.equal(needsProxyForCors({ client: { ua: 'VLC/3.0.20 LibVLC/3.0.20' } }), false)
+  assert.equal(needsProxyForCors({ client: { ua: 'Lavf/59.27.100' } }), false)
+  assert.equal(needsProxyForCors({ client: { ua: 'okhttp/4.12.0' } }), false)
+})
+
+await test('播放器 UA 里混了 Mozilla 也仍按播放器处理（先认播放器，顺序不能反）', () => {
+  assert.equal(needsProxyForCors({ client: { ua: 'Mozilla/5.0 (Linux; Android 9) ExoPlayerLib/2.19.0' } }), false)
+})
+
+await test('拿不到 UA 时保守走代理（宁可慢，不可黑屏）', () => {
+  assert.equal(needsProxyForCors({}), true)
+  assert.equal(needsProxyForCors({ client: {} }), true)
+  assert.equal(needsProxyForCors(undefined), true)
+})
+
+await test('后台网页播放入口一律按浏览器处理（不看 UA）', () => {
+  assert.equal(needsProxyForCors({ web: true, client: { ua: 'Lavf/59.27.100' } }), true)
 })
 
 console.log(`\n全部通过：${passed} ✓`)

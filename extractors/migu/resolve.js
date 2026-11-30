@@ -89,7 +89,7 @@ function readCache(pid) {
 const PLAYER_UA = /Televizo|VLC|LibVLC|ExoPlayer|Kodi|Lavf|ffmpeg|okhttp|Dalvik|TiviMate|Perfect Player|IPTV Smarters|SmartTV|Web0S|NetCast|Tizen|Roku|AppleCoreMedia|AVPlayer|Infuse|nPlayer|MX Player|IINA/i
 const BROWSER_UA = /Mozilla|Chrome|Chromium|Safari|Firefox|Edg|OPR|MicroMessenger|Quark|UCBrowser|HuaweiBrowser|MiuiBrowser/i
 
-function needsProxyForCors(ctx) {
+export function needsProxyForCors(ctx) {
   // 后台「网页播放」入口：明确就是要给浏览器放，不猜
   if (ctx?.web === true) return true
   const ua = String(ctx?.client?.ua || "")
