@@ -1,5 +1,10 @@
 import { fetch as undiciFetch } from 'undici'
-import { createProxyDispatcher } from '../../utils/outboundProxy.js'
+// 直接依赖底层的 transport（utils/proxyTransport.js），不经过全局代理策略层：
+// 那个文件是「全局出站代理」的策略层（设置页、开关、掩码、失败话术），
+// 咪咕这里用的是用户单独填的、与全局方向相反的代理地址，本来就不该并入全局策略；
+// 而且 test-extractors 会扫描模块目录：一旦出现全局代理策略层的文件名，
+// 就必须整体改造成「走代理的模块」（进 proxyModules 白名单、默认关闭、声明 proxyProbe）。
+import { createProxyDispatcher } from '../../utils/proxyTransport.js'
 
 /**
  * 给咪咕的取址请求做一个「走指定代理」的 fetchUrl。

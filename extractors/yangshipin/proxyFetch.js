@@ -1,5 +1,7 @@
 import { fetch as undiciFetch } from 'undici'
-import { createProxyDispatcher } from '../../utils/outboundProxy.js'
+// 同咪咕那份：只用底层 transport，不并入全局代理策略层（设置里那套境外节点）。
+// 央视频的版权内容只对大陆 IP 开放，用户给的是大陆节点，与全局那套境外节点方向相反。
+import { createProxyDispatcher } from '../../utils/proxyTransport.js'
 
 /**
  * 给央视频的「取票」和「取清单」请求做一个走指定代理的 fetch（Response 语义）。
