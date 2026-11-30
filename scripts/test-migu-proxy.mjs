@@ -95,6 +95,14 @@ await test('拿不到 UA 时保守走代理（宁可慢，不可黑屏）', () =
   assert.equal(needsProxyForCors(undefined), true)
 })
 
+await test('app.js 的占位串「无UA」也走代理（不是空串，别靠空串兜底）', () => {
+  assert.equal(needsProxyForCors({ client: { ua: '无UA' } }), true)
+})
+
+await test('没见过的客户端 UA 一律走代理（认不出就不冒险直连）', () => {
+  assert.equal(needsProxyForCors({ client: { ua: 'SomeCustomPlayer/1.0' } }), true)
+})
+
 await test('后台网页播放入口一律按浏览器处理（不看 UA）', () => {
   assert.equal(needsProxyForCors({ web: true, client: { ua: 'Lavf/59.27.100' } }), true)
 })

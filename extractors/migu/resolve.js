@@ -87,16 +87,16 @@ function readCache(pid) {
  * 拿不到 UA 时保守走代理——宁可慢，不可黑屏。
  */
 const PLAYER_UA = /Televizo|VLC|LibVLC|ExoPlayer|Kodi|Lavf|ffmpeg|okhttp|Dalvik|TiviMate|Perfect Player|IPTV Smarters|SmartTV|Web0S|NetCast|Tizen|Roku|AppleCoreMedia|AVPlayer|Infuse|nPlayer|MX Player|IINA/i
-const BROWSER_UA = /Mozilla|Chrome|Chromium|Safari|Firefox|Edg|OPR|MicroMessenger|Quark|UCBrowser|HuaweiBrowser|MiuiBrowser/i
 
 export function needsProxyForCors(ctx) {
   // 后台「网页播放」入口：明确就是要给浏览器放，不猜
   if (ctx?.web === true) return true
+  // 只让「明确是原生播放器」的 UA 去直连，其余一律走代理。
+  // 注意 app.js 的 clientOf 在请求头缺失时给的是占位串「无UA」而不是空串，
+  // 所以这里不能靠「UA 为空才保守」——反过来判才稳：认不出就代理。
+  // 判错的代价不对称：多绕一趟只是慢，误开直连就是黑屏。
   const ua = String(ctx?.client?.ua || "")
-  if (!ua) return true
-  // 先认定播放器：部分播放器会把 Mozilla 混进 UA，顺序反了就会被误判成浏览器
-  if (PLAYER_UA.test(ua)) return false
-  return BROWSER_UA.test(ua)
+  return !PLAYER_UA.test(ua)
 }
 
 /** 按客户端类型补上代理相关字段；不需要代理时保持原样，让它 302 直连。 */
