@@ -65,7 +65,7 @@ function readCache(pid) {
 
   // 一行「咪咕取流（缓存）：档位」替代原来的「登录认证成功」+「使用缓存数据」两行
   printStreamInfo(urlCache[pid], { cached: true })
-  return { url, desc: "缓存获取成功", proxyHls: true, segmentTransform: miguSegmentTransform }
+  return { url, desc: "缓存获取成功" }
 }
 
 /**
@@ -75,6 +75,37 @@ function readCache(pid) {
  * @param {object} ctx  { account: { userId, token } }
  * @returns {Promise<{url: string, desc: string}>} url 为空串表示不可用，desc 是原因
  */
+/**
+ * 要不要为这个客户端开「全代理」。
+ *
+ * 咪咕的媒体清单与分片都不带 Access-Control-Allow-Origin，浏览器的 XHR 会被 CORS 拦死，
+ * 只能由本机把清单和分片全转一遍——这是 /proxy/ 存在的唯一理由。
+ * 原生播放器（Televizo / VLC / ExoPlayer / Kodi 等）用系统解码器直连，从不发预检、
+ * 也不看 CORS，让它们绕本机纯属白跑：一个 720p 分片 ~800KB，多经一跳就多等几秒，
+ * 还占本机上行带宽。所以按客户端 UA 分流：浏览器走代理，播放器回到直连。
+ *
+ * 拿不到 UA 时保守走代理——宁可慢，不可黑屏。
+ */
+const PLAYER_UA = /Televizo|VLC|LibVLC|ExoPlayer|Kodi|Lavf|ffmpeg|okhttp|Dalvik|TiviMate|Perfect Player|IPTV Smarters|SmartTV|Web0S|NetCast|Tizen|Roku|AppleCoreMedia|AVPlayer|Infuse|nPlayer|MX Player|IINA/i
+const BROWSER_UA = /Mozilla|Chrome|Chromium|Safari|Firefox|Edg|OPR|MicroMessenger|Quark|UCBrowser|HuaweiBrowser|MiuiBrowser/i
+
+function needsProxyForCors(ctx) {
+  // 后台「网页播放」入口：明确就是要给浏览器放，不猜
+  if (ctx?.web === true) return true
+  const ua = String(ctx?.client?.ua || "")
+  if (!ua) return true
+  // 先认定播放器：部分播放器会把 Mozilla 混进 UA，顺序反了就会被误判成浏览器
+  if (PLAYER_UA.test(ua)) return false
+  return BROWSER_UA.test(ua)
+}
+
+/** 按客户端类型补上代理相关字段；不需要代理时保持原样，让它 302 直连。 */
+function withClientMode(result, ctx) {
+  if (!result.url) return result
+  if (!needsProxyForCors(ctx)) return result
+  return { ...result, proxyHls: true, segmentTransform: miguSegmentTransform }
+}
+
 /**
  * 决定取流请求用哪个 fetch：
  *   1. ctx.fetchUrl —— 回归测试的注入点，最高优先级，保持原有行为
@@ -104,7 +135,7 @@ export async function resolve(ref, ctx = {}) {
   if (injectedFetch) qualityOpts.fetchUrl = injectedFetch
 
   const cached = readCache(pid)
-  if (cached) return cached
+  if (cached) return withClientMode(cached, ctx)
 
   let resObj = {}
   try {
@@ -154,5 +185,5 @@ export async function resolve(ref, ctx = {}) {
 
   if (resObj.url == "") return { url: "", desc: failDesc(pid, resObj.content) }
 
-  return { url: resObj.url, desc: "链接获取成功", proxyHls: true, segmentTransform: miguSegmentTransform }
+  return withClientMode({ url: resObj.url, desc: "链接获取成功" }, ctx)
 }
