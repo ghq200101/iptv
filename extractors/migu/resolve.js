@@ -18,6 +18,7 @@
  */
 import { cleanAccount, get302URL, getAndroidURL, getAndroidURL720p, printStreamInfo, sendsAccount } from "./androidURL.js"
 import { noteAuth } from "./account.js"
+import { miguSegmentTransform } from "./segmentFix.js"
 import { printDebug } from "../../utils/colorOut.js"
 import { createProxyFetch } from "./proxyFetch.js"
 
@@ -64,7 +65,7 @@ function readCache(pid) {
 
   // 一行「咪咕取流（缓存）：档位」替代原来的「登录认证成功」+「使用缓存数据」两行
   printStreamInfo(urlCache[pid], { cached: true })
-  return { url, desc: "缓存获取成功", proxyHls: true }
+  return { url, desc: "缓存获取成功", proxyHls: true, segmentTransform: miguSegmentTransform }
 }
 
 /**
@@ -153,5 +154,5 @@ export async function resolve(ref, ctx = {}) {
 
   if (resObj.url == "") return { url: "", desc: failDesc(pid, resObj.content) }
 
-  return { url: resObj.url, desc: "链接获取成功", proxyHls: true }
+  return { url: resObj.url, desc: "链接获取成功", proxyHls: true, segmentTransform: miguSegmentTransform }
 }
