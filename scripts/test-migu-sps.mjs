@@ -119,16 +119,22 @@ check("SPS 在 buffer 开头（前面没有填充）也能改", () => {
   assert.equal(out[7], 0x1f)
 })
 
-check("多处 SPS：只改第一处", () => {
+check("多处 SPS：必须全部改（真实分片一片里有 3 处）", () => {
   const src = Buffer.concat([
+    makeTs(REAL_SPS_51, 8, 8),
     makeTs(REAL_SPS_51, 8, 8),
     makeTs(REAL_SPS_51, 8, 8),
   ])
   const out = rewriteSpsLevel(src)
-  const first = out.indexOf(Buffer.from([0x00, 0x00, 0x00, 0x01, 0x67]))
-  const second = out.indexOf(Buffer.from([0x00, 0x00, 0x00, 0x01, 0x67]), first + 1)
-  assert.equal(out[first + 7], 0x1f)
-  assert.equal(out[second + 7], 0x33, "第二处保持原样")
+  const m = Buffer.from([0x00, 0x00, 0x00, 0x01, 0x67])
+  let at = out.indexOf(m)
+  let n = 0
+  while (at >= 0) {
+    assert.equal(out[at + 7], 0x1f, `第 ${n + 1} 处 SPS 也应改成 0x1f`)
+    n++
+    at = out.indexOf(m, at + 1)
+  }
+  assert.equal(n, 3)
 })
 
 check("miguSegmentTransform 是 async 且返回改写结果", async () => {

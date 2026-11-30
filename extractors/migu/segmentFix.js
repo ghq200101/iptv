@@ -51,27 +51,34 @@ const KNOWN_PROFILES = new Set([
 export function rewriteSpsLevel(input, targetLevel = SPS_TARGET_LEVEL) {
   if (!Buffer.isBuffer(input) || input.length < 16) return input
 
+  // 实测一片 6 秒的咪咕分片里有 3 处 SPS（每个 GOP 前重复插入一次，H.264 允许）。
+  // 只改第一处时 ffprobe 仍会报到后面未改的那一处，所以必须全部改。
+  let out = null
+
   for (const marker of MARKERS) {
-    const idx = input.indexOf(marker)
-    if (idx < 0) continue
+    let from = 0
+    while (from < input.length) {
+      const idx = input.indexOf(marker, from)
+      if (idx < 0) break
+      from = idx + 1
 
-    const profileIdx = idx + marker.length
-    const levelIdx = profileIdx + 2
-    if (levelIdx >= input.length) continue
+      const profileIdx = idx + marker.length
+      const levelIdx = profileIdx + 2
+      if (levelIdx >= input.length) continue
 
-    const profile = input[profileIdx]
-    const level = input[levelIdx]
-    if (!KNOWN_PROFILES.has(profile)) continue
-    // level_idc 合法范围 1..62。超出范围说明命中的不是真的 SPS。
-    if (level < 1 || level > 62) continue
-    if (level <= targetLevel) return input
+      const profile = input[profileIdx]
+      const level = input[levelIdx]
+      if (!KNOWN_PROFILES.has(profile)) continue
+      // level_idc 合法范围 1..62。超出范围说明命中的不是真的 SPS。
+      if (level < 1 || level > 62) continue
+      if (level <= targetLevel) continue
 
-    const out = Buffer.from(input)
-    out[levelIdx] = targetLevel
-    return out
+      if (!out) out = Buffer.from(input)
+      out[levelIdx] = targetLevel
+    }
   }
 
-  return input
+  return out || input
 }
 
 /**
