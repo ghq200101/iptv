@@ -83,6 +83,25 @@ async function fetchText(url, { referer, maxBytes = MAX_HTML_BYTES, timeoutMs = 
 }
 
 /**
+ * 同 fetchText，但走调用方给的 fetch。
+ *
+ * 有些源（赛事站）的入口页只有境内出口能打开，解析出来的播放器页也在同一批域名下，
+ * 必须跟着走代理；而本函数所在的解码器原本固定用全局 fetch，绕过了模块注入的 fetchImpl，
+ * 于是「入口页拿到了、清单却解不出来」。传 fetchImpl 就能让页面与同源脚本一起走代理。
+ */
+async function fetchTextVia(fetchImpl, url, { referer, maxBytes = MAX_HTML_BYTES, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+  const headers = { 'User-Agent': SANDBOX_UA, Accept: '*/*', 'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8' }
+  if (referer) headers.Referer = referer
+  const res = await fetchImpl(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) })
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status}`) }
+  const len = Number(res.headers.get('content-length') || 0)
+  if (len > maxBytes) { await res.body?.cancel().catch(() => {}); throw new Error(`响应过大 (${len} 字节)`) }
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > maxBytes) throw new Error(`响应过大 (${buf.length} 字节)`)
+  return { text: buf.toString('utf8'), url: res.url || url }
+}
+
+/**
  * 一个 worker 一个页面。请求 / 应答串行；worker 出错（内存超限等）或退出时把挂着的请求全部拒绝。
  */
 class SandboxSession {
@@ -132,8 +151,10 @@ const dedupe = (arr) => [...new Set(arr)]
  * @param {string} [options.html] 已经拿到的页面内容（省一次下载）
  * @returns {Promise<{links: string[], iframes: string[], ran: number, errors: number, skipped: number, ms: number, failed: {name: string, error: string}[], error?: string}>}
  */
-export async function decodeM3u8FromPage(pageUrl, { referer, html } = {}) {
+export async function decodeM3u8FromPage(pageUrl, { referer, html, fetchImpl } = {}) {
   const started = Date.now()
+  // 不传 fetchImpl 时行为与原来完全一致（用全局 fetch）
+  const getText = fetchImpl ? (u, o) => fetchTextVia(fetchImpl, u, o) : fetchText
   const summary = { links: [], iframes: [], ran: 0, errors: 0, skipped: 0, ms: 0, failed: [] }
   const budgetLeft = () => PAGE_BUDGET_MS - (Date.now() - started)
   const withBudget = (p) => {
@@ -145,7 +166,7 @@ export async function decodeM3u8FromPage(pageUrl, { referer, html } = {}) {
 
   let session = null
   try {
-    if (html == null) ({ text: html, url: pageUrl } = await withBudget(fetchText(pageUrl, { referer })))
+    if (html == null) ({ text: html, url: pageUrl } = await withBudget(getText(pageUrl, { referer })))
     summary.iframes = extractIframeSrcs(html)
     const origin = new URL(pageUrl).origin
     const fetched = new Set()
@@ -165,7 +186,7 @@ export async function decodeM3u8FromPage(pageUrl, { referer, html } = {}) {
       }).filter(Boolean)
       await Promise.all(slots.filter(s => s.fetch).map(async s => {
         try {
-          s.code = (await withBudget(fetchText(s.name, { referer: pageUrl, maxBytes: MAX_SCRIPT_BYTES }))).text
+          s.code = (await withBudget(getText(s.name, { referer: pageUrl, maxBytes: MAX_SCRIPT_BYTES }))).text
         } catch (err) {
           s.code = null
           s.error = err.message

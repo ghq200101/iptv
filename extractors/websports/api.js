@@ -244,7 +244,7 @@ export function createProvider({ fetchImpl = fetch, now = Date.now, decode = dec
   async function lineStream(lineUrl, entryUrl) {
     const player = wrappedPlayerUrl(await read(lineUrl, { referer: entryUrl }).catch(() => ''))
     if (!player) return null
-    const { links } = await decode(player, { referer: lineUrl })
+    const { links } = await decode(player, { referer: lineUrl, fetchImpl })
     for (const url of links.filter(isPublicUrl)) {
       if ((avoided.get(url) || 0) > now()) continue
       const manifest = await liveManifest(url)
