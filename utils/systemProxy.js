@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { Agent, fetch as undiciFetch } from 'undici'
-import { createProxyDispatcher } from './proxyTransport.js'
+import { Agent, fetch as undiciFetch, setGlobalDispatcher } from 'undici'
+import { createProxyDispatcher, MAX_HEADER_SIZE } from './proxyTransport.js'
+
+// 全局直连 dispatcher。默认 16KB 的响应头上限会让 YouTube 的 watch 页直接失败，
+// 这里一次性放宽到 64KB，所有未指定 dispatcher 的 undici 请求都受益。
+const directAgent = new Agent({ maxHeaderSize: MAX_HEADER_SIZE })
+setGlobalDispatcher(directAgent)
 
 let detected = false
 let proxyUrl = ''
@@ -55,8 +60,10 @@ function isLoopback(raw) {
 
 /** 与 ProxyAgent 来自同一 undici 版本，避免不同 Node 版本内置 fetch 的协议不兼容。 */
 export function proxyAwareFetch(url, options = {}) {
-  const dispatcher = isLoopback(url) ? undefined : systemProxyDispatcher()
-  return undiciFetch(url, { ...options, ...(dispatcher ? { dispatcher } : {}) })
+  // 显式给 dispatcher：不传的话走的是全局默认 Agent，而它的 maxHeaderSize 在
+  // 不同 Node 版本里不一定被我们改到，直接指定最稳。
+  const dispatcher = (isLoopback(url) ? undefined : systemProxyDispatcher()) || directAgent
+  return undiciFetch(url, { ...options, dispatcher })
 }
 
 // 仅供显式选择「IPv4/IPv6 直连」的模块使用；默认请求仍遵循原代理配置。
@@ -64,6 +71,6 @@ export function proxyAwareFetch(url, options = {}) {
 const familyAgents = new Map()
 export function directFamilyFetch(url, options = {}, family = 6) {
   if (family !== 4 && family !== 6) throw new Error('直连地址族只能是 IPv4 或 IPv6')
-  if (!familyAgents.has(family)) familyAgents.set(family, new Agent({ connect: { family, autoSelectFamily: false } }))
+  if (!familyAgents.has(family)) familyAgents.set(family, new Agent({ maxHeaderSize: MAX_HEADER_SIZE, connect: { family, autoSelectFamily: false } }))
   return undiciFetch(url, { ...options, dispatcher: familyAgents.get(family) })
 }

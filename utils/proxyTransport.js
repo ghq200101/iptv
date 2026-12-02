@@ -75,10 +75,15 @@ function socksAgent(url, requestTls) {
   })
 }
 
+/** undici 默认 maxHeaderSize 只有 16KB（16384）。YouTube watch 页的响应头有 18KB
+ *（7 个 Set-Cookie），超限会抛 UND_ERR_HEADERS_OVERFLOW，再被 outboundProxy
+ * 的 isNetworkFailure 判成「网络不通」。所有出站 dispatcher 统一提到 64KB。 */
+export const MAX_HEADER_SIZE = 64 * 1024
+
 /** requestTls 只给测试用（信任自签证书）；线上一律按系统证书校验目标站。 */
 export function createProxyDispatcher(raw, { requestTls } = {}) {
   const url = new URL(normalizeProxyUrl(raw, { requirePort: false }))
   if (url.protocol === 'socks5:' || url.protocol === 'socks5h:') return socksAgent(url, requestTls)
-  return new ProxyAgent({ uri: url.href, ...(requestTls ? { requestTls } : {}) })
+  return new ProxyAgent({ uri: url.href, maxHeaderSize: MAX_HEADER_SIZE, ...(requestTls ? { requestTls } : {}) })
 }
 
