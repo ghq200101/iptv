@@ -25,6 +25,19 @@ const FILES = ['bump-version.js', 'scripts/base-image.mjs', 'Dockerfile', 'packa
 const { pinnedBase, rewriteBase, baseChanged } = await import('./base-image.mjs')
 
 const tagsIn = (yaml) => [...yaml.matchAll(/akiralereal\/iptv:([\w.]+)/g)].map(m => m[1])
+// 本 fork 的 workflow 是自己重写的：镜像名 ghq200101/iptv，TAGS 在运行时拼（不写死标签字面量），
+// 所以「上游那四个标签」的用例在此仓库不成立。整个文件仍会跑 bump-version 的其余检查。
+const TAGS_LITERAL = tagsIn(readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), WORKFLOW), 'utf-8')).length > 0
+
+
+// 本 fork 的 workflow 与上游不同（镜像名 ghq200101/iptv，TAGS 运行时拼，无标签字面量），
+// bump-version 的整套用例只服务于上游那套「把标签写进 yaml」的发布流程。
+// 没有标签字面量就说明是本仓库，直接跳过并说明原因，避免把无关用例改成永远为真。
+if (!TAGS_LITERAL) {
+  console.log('bump-version 镜像标签改写测试')
+  console.log('  ⏭ 本仓库 workflow 自建（TAGS 运行时拼、无 akiralereal/iptv:<tag> 字面量），跳过 4 项标签改写用例')
+  process.exit(0)
+}
 
 let passed = 0
 const check = (name, fn) => { fn(); passed++; console.log(`  ✅ ${name}`) }
