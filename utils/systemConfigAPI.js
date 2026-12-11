@@ -9,7 +9,7 @@ import { systemProxyUrl } from "./systemProxy.js"
 import { DEFAULT_UPDATE_INTERVAL_HOURS, resolveUpdateIntervalHours } from "./updateInterval.js"
 import {
   reloadConfig, sanitizeSegment,
-  port, host, rateType, pass,
+  port, host, rateType, pass, passAdmin,
   enableHDR, enableH265, programInfoUpdateInterval, refreshToken, adminPath,
   enableMigu, enableBuiltInSources, enableBuiltInSubscriptions, enableDisplayNameUnify, enableClientDispatch,
   enableExtractors, cctvLogoStyle, CCTV_LOGO_STYLES
@@ -26,6 +26,7 @@ const ENV_KEY_MAP = {
   host: 'mhost',
   rateType: 'mrateType',
   pass: 'mpass',
+  passAdmin: 'madminpass',
   enableHDR: 'menableHDR',
   enableH265: 'menableH265',
   programInfoUpdateInterval: 'mupdateInterval',
@@ -65,6 +66,9 @@ export function getSystemConfigAPI() {
         host,
         rateType: parseInt(rateType) || 3,
         pass,
+        passAdmin,
+        // 订阅地址该用的前缀（内容钥匙）。后台地址是另一把钥匙，发给播放器打不开。
+        contentPrefix: pass ? '/' + pass : '',
         enableHDR,
         enableH265,
         programInfoUpdateInterval,
@@ -155,6 +159,7 @@ export function mergeSystemConfig(existing, config) {
   if (config.port !== undefined) validated.port = parseInt(config.port) || 1905
   if (config.host !== undefined) validated.host = config.host || ""
   if (config.pass !== undefined) validated.pass = config.pass || ""
+  if (config.passAdmin !== undefined) validated.passAdmin = config.passAdmin || ""
   if (config.programInfoUpdateInterval !== undefined) {
     // 按 1～168 小时兜住再存：0、小数、非数字、太大的值会让定时器退成 1 毫秒（issue #246）。
     // 后台保存前已拦下并提示，这里只防绕过后台直接调接口
@@ -244,8 +249,9 @@ export function saveSystemConfigAPI(config) {
       //
       // pass / adminPath 是 config.js 的 live binding，上面 reloadConfig() 之后就是新值。
       // 拼法与 app.js 的 `/<pass>/<adminPath>` 判定同一口径。
-      entry: '/' + [pass, adminPath].filter(Boolean).join('/'),
-      apiPrefix: pass ? '/' + pass : ''
+      entry: '/' + [passAdmin, adminPath].filter(Boolean).join('/'),
+      apiPrefix: passAdmin ? '/' + passAdmin : '',
+      contentPrefix: pass ? '/' + pass : ''
     }
   } catch (error) {
     return {

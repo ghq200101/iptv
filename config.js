@@ -42,7 +42,7 @@ function sanitizeSegment(value, fallback) {
 // ESM 命名导出是实时绑定，重新赋值后所有 import 方都会读到新值。
 // 注意：port、programInfoUpdateInterval 在 server.listen / setInterval 时已被读取，
 // 热更新不会改变已启动的监听端口与定时器周期，这两项仍需重启生效。
-let userId, token, port, host, rateType, debug, pass, enableHDR, enableH265, programInfoUpdateInterval, refreshToken, adminPath, externalLogoBase, externalLogoIndex, enableTvgNormalize, enableEpgAggregation, enableLogoCache, enableUserTokens, enableDisplayNameUnify, enableClientDispatch, proxy, cctvLogoStyle
+let userId, token, port, host, rateType, debug, pass, passAdmin, enableHDR, enableH265, programInfoUpdateInterval, refreshToken, adminPath, externalLogoBase, externalLogoIndex, enableTvgNormalize, enableEpgAggregation, enableLogoCache, enableUserTokens, enableDisplayNameUnify, enableClientDispatch, proxy, cctvLogoStyle
 // 内容开关：咪咕核心 / 内置单频道源 / 内置订阅源。默认全开（老用户零感知）
 let enableMigu, enableBuiltInSources, enableBuiltInSubscriptions, enableExtractors
 
@@ -65,6 +65,9 @@ function applyConfig(systemConfig) {
   debug = process.env.mdebug || false
   // 访问密码 大小写字母和数字 添加后访问格式 http://ip:port/mpass/...
   pass = systemConfig.pass || process.env.mpass || ""
+  // 管理员密码（后台门）：只开后台与 /api，不参与内容前缀。
+  // 留空则回退用 pass —— 旧部署（只有一个密码）行为完全不变，见 docs/MAINTENANCE.md §12。
+  passAdmin = systemConfig.passAdmin || process.env.madminpass || ""
   // 是否开启hdr
   enableHDR = systemConfig.enableHDR !== undefined ? systemConfig.enableHDR : parseBool(process.env.menableHDR, true)
   // 是否开启h265(原画画质)，开启可能存在兼容性问题，比如浏览器播放没有画面
@@ -147,4 +150,4 @@ function reloadConfig() {
   return { userId, token, port, host, rateType, pass, enableHDR, enableH265, programInfoUpdateInterval, refreshToken, adminPath, externalLogoBase, externalLogoIndex, enableTvgNormalize, enableEpgAggregation, enableLogoCache, enableUserTokens, enableDisplayNameUnify, enableClientDispatch, proxy, cctvLogoStyle, enableMigu, enableBuiltInSources, enableBuiltInSubscriptions, enableExtractors }
 }
 
-export { userId, token, port, host, rateType, debug, pass, enableHDR, programInfoUpdateInterval, enableH265, refreshToken, adminPath, externalLogoBase, externalLogoIndex, enableTvgNormalize, enableEpgAggregation, enableLogoCache, enableUserTokens, enableDisplayNameUnify, enableClientDispatch, proxy, cctvLogoStyle, CCTV_LOGO_STYLES, enableMigu, enableBuiltInSources, enableBuiltInSubscriptions, enableExtractors, reloadConfig, sanitizeSegment }
+export { userId, token, port, host, rateType, debug, pass, passAdmin, enableHDR, programInfoUpdateInterval, enableH265, refreshToken, adminPath, externalLogoBase, externalLogoIndex, enableTvgNormalize, enableEpgAggregation, enableLogoCache, enableUserTokens, enableDisplayNameUnify, enableClientDispatch, proxy, cctvLogoStyle, CCTV_LOGO_STYLES, enableMigu, enableBuiltInSources, enableBuiltInSubscriptions, enableExtractors, reloadConfig, sanitizeSegment }

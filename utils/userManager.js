@@ -41,6 +41,18 @@ function genId() {
   return 'u_' + randomBytes(5).toString('hex')
 }
 
+// 一人选组：白名单分组名。去空、去重、上限 300 个，容忍脏数据。
+function normGroups(v) {
+  if (!Array.isArray(v)) return []
+  const out = []
+  for (const g of v) {
+    const t = String(g == null ? '' : g).trim()
+    if (t && !out.includes(t)) out.push(t)
+    if (out.length >= 300) break
+  }
+  return out
+}
+
 class UserManager {
   constructor() {
     this.config = { users: [] }
@@ -142,7 +154,7 @@ class UserManager {
 
   // ---- 管理操作（后台 API 调用，仅站长 pass 可达）----
 
-  addUser({ name, profile = '', expiresAt = null, note = '' } = {}) {
+  addUser({ name, profile = '', expiresAt = null, note = '', groups, groupsMode = 'all' } = {}) {
     const nm = typeof name === 'string' ? name.trim() : ''
     if (!nm) return { success: false, message: '请填写用户名称' }
     let token = genToken()
@@ -155,6 +167,9 @@ class UserManager {
       profile: typeof profile === 'string' ? profile : '',
       expiresAt: expiresAt || null,
       note: typeof note === 'string' ? note : '',
+      // 一人选组：groupsMode='allow' 时只放行 groups 里的分组，档由 userGroupProfiles 自动维护
+      groups: normGroups(groups),
+      groupsMode: groupsMode === 'allow' ? 'allow' : 'all',
       createdAt: new Date().toISOString(),
       lastSeenAt: null,
       reqCount: 0,
@@ -177,6 +192,11 @@ class UserManager {
     if (fields.profile !== undefined) u.profile = typeof fields.profile === 'string' ? fields.profile : ''
     if (fields.expiresAt !== undefined) u.expiresAt = fields.expiresAt || null
     if (fields.note !== undefined) u.note = String(fields.note)
+    if (fields.groups !== undefined) u.groups = normGroups(fields.groups)
+    if (fields.groupsMode !== undefined) {
+      u.groupsMode = fields.groupsMode === 'allow' ? 'allow' : 'all'
+      if (u.groupsMode === 'all') u.groups = []
+    }
     const r = this.save()
     return r.success ? { success: true, data: this.config } : r
   }

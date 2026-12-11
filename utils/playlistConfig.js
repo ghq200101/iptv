@@ -258,6 +258,9 @@ export function parseInterfaceTxt({ forTxt = false, content } = {}) {
         const groupMatch = line.match(/group-title="([^"]*)"/)
         const sourceIdsMatch = line.match(/source-ids="([^"]*)"/)   // 源归属（issue #29/#68），内部属性
         const catchup = parseCatchupAttrs(line)   // 频道级回看声明（issue #119 / #190）
+        // #EXTINF:<秒> 是片长，-1 表示直播/未知。抖音这类有结尾的视频靠它播完自动切下一个
+        const durMatch = line.match(/^#EXTINF:(-?\d+)/)
+        const duration = durMatch ? Number(durMatch[1]) : -1
 
         // 播放地址不一定紧跟 EXTINF——防盗链频道中间夹着 #EXTVLCOPT，
         // 要连同 opts 一起收下，并把游标推到地址行，否则 opt 行会被当成播放地址。
@@ -306,7 +309,8 @@ export function parseInterfaceTxt({ forTxt = false, content } = {}) {
             sourceIds: sourceIdsMatch ? sourceIdsMatch[1].split(';').filter(Boolean) : [],
             ...catchup,
             // 频道级播放选项（#EXTVLCOPT）：无则不带该字段，保持旧频道对象形状不变
-            ...(opts.length ? { opts } : {})
+            ...(opts.length ? { opts } : {}),
+            ...(Number.isFinite(duration) && duration > 0 ? { duration } : {})
           })
 
           i = urlIndex // 跳过 opts 与 URL 行
@@ -767,7 +771,9 @@ export function generateM3u8(groups) {
   groups.forEach(group => {
     group.channels.forEach(channel => {
       const catchupAttr = renderCatchupAttrs(channel)
-      content += `#EXTINF:-1 tvg-id="${channel.tvgId}" tvg-name="${channel.tvgName}" tvg-logo="${channel.logo}"${channel.radio ? ' radio="true"' : ''}${catchupAttr} group-title="${group.name}",${channel.name}\n`
+      const dur = Number.isFinite(channel.duration) && channel.duration > 0
+        ? Math.round(channel.duration) : -1
+      content += `#EXTINF:${dur} tvg-id="${channel.tvgId}" tvg-name="${channel.tvgName}" tvg-logo="${channel.logo}"${channel.radio ? ' radio="true"' : ''}${catchupAttr} group-title="${group.name}",${channel.name}\n`
       // 防盗链频道的请求头必须夹在 EXTINF 和地址之间；无 opts 时为空串，输出不变
       content += renderOpts(channel.opts)
       content += `${channel.url}\n`

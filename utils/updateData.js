@@ -531,7 +531,11 @@ async function updateTV(hours, options = {}) {
       const catchupAttr = renderCatchupAttrs(isExternal && claimsCustomProxyRef(channelItem.proxyRef)
         ? catchupForProxyEntry(channelItem)
         : channelItem)
-      appendFileSync(interfacePath, `#EXTINF:-1 tvg-id="${channelItem.name}" tvg-name="${channelItem.name}" tvg-logo="${logoUrl}"${channelItem.radio === true ? ' radio="true"' : ''}${sourceAttr}${identityAttr}${catchupAttr} group-title="${datas[i].name}",${channelItem.name}\n${optLines}${playUrl}\n`)
+      // 时长：外部源（如抖音）在 EXTINF 里写了真实秒数，透传给播放器，
+      // 它才知道片子有结尾、播完要自动切下一个；拿不到就维持 -1。
+      const extinfDur = Number.isFinite(channelItem.duration) && channelItem.duration > 0
+        ? Math.round(channelItem.duration) : -1
+      appendFileSync(interfacePath, `#EXTINF:${extinfDur} tvg-id="${channelItem.name}" tvg-name="${channelItem.name}" tvg-logo="${logoUrl}"${channelItem.radio === true ? ' radio="true"' : ''}${sourceAttr}${identityAttr}${catchupAttr} group-title="${datas[i].name}",${channelItem.name}\n${optLines}${playUrl}\n`)
       writtenChannels++
       // txt：diyp/TVBox 格式只有「频道名,地址」两列，放不下请求头，依赖请求头的
       // 频道写进去必定 403——缺一个台好过一个死台，整条跳过。

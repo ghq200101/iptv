@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 
 /**
  * 系统频道：项目自带、随订阅分发的短片，统一放在「公告」分组、固定在订阅首位。
@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
  * 那套操作光靠文字说不清，电视上放一遍比 README 管用（issue #119 后续）；第三条是
  * 「来源于网络」列表的添加教程——被清出精选列表的第三方源放在仓库 from-the-web/，
  * 教用户自己粘直链订阅（issue #121 后续）。
+ * 第四条是 AI 助理使用指引——两种入口（电视扫码拍屏、网页点 AI 按钮）光靠文字说不清。
  * 都可以按档隐藏，但不能删除、移动、改名、改序；短片由 assets/*-source.html 经
  * scripts/generate-announcement-video.mjs 生成。
  */
@@ -13,8 +14,8 @@ export const ANNOUNCEMENT = Object.freeze({
   group: '公告',
   name: '欢迎使用 iPTV for iFansClub.com',
   tvgId: 'iptv-announcement',
-  videoPath: '/assets/announcement.mp4',
-  logoPath: '/assets/announcement-logo.png',
+  videoPath: '/assets/hls-ann/index.m3u8',
+  logoPath: '/assets/ann-1204a.png',
   description: '项目自带的使用说明与版权提示短片',
 })
 export const YSP_LOGIN_GUIDE = Object.freeze({
@@ -33,14 +34,22 @@ export const FROM_THE_WEB_GUIDE = Object.freeze({
   logoPath: '/assets/from-the-web-guide-logo.png',
   description: '演示如何把仓库 from-the-web.m3u 里的网络第三方源作为订阅添加到 iPTV 的教程短片',
 })
-export const SYSTEM_CHANNELS = Object.freeze([ANNOUNCEMENT, YSP_LOGIN_GUIDE, FROM_THE_WEB_GUIDE])
+export const AI_GUIDE = Object.freeze({
+  group: '公告',
+  name: 'AI 助理使用指引',
+  tvgId: 'iptv-ai-guide',
+  videoPath: '/assets/hls-aig3/index.m3u8',
+  logoPath: '/assets/aig-guide-1209.png',
+  description: '演示两种用 AI 看画面问答的方式：电视上手机扫码拍屏，网页上点右下角蓝色 AI 按钮',
+})
+export const SYSTEM_CHANNELS = Object.freeze([ANNOUNCEMENT, YSP_LOGIN_GUIDE, FROM_THE_WEB_GUIDE, AI_GUIDE])
 export const systemChannelKey = channel => `${channel.group}::${channel.tvgId}`
 export const ANNOUNCEMENT_CHANNEL_KEY = systemChannelKey(ANNOUNCEMENT)
 export const SYSTEM_CHANNEL_KEYS = Object.freeze(SYSTEM_CHANNELS.map(systemChannelKey))
 export const SYSTEM_CHANNEL_IDS = Object.freeze(SYSTEM_CHANNELS.map(channel => channel.tvgId))
 
 const ASSETS = Object.freeze(Object.fromEntries(SYSTEM_CHANNELS.flatMap(channel => [
-  [channel.videoPath, Object.freeze({ file: new URL(`..${channel.videoPath}`, import.meta.url), contentType: 'video/mp4' })],
+  [channel.videoPath, Object.freeze({ file: new URL(`..${channel.videoPath}`, import.meta.url), contentType: channel.videoPath.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4' })],
   [channel.logoPath, Object.freeze({ file: new URL(`..${channel.logoPath}`, import.meta.url), contentType: 'image/png' })],
 ])))
 export const SYSTEM_ASSET_PATHS = Object.freeze(Object.keys(ASSETS))
@@ -116,6 +125,17 @@ export function protectAnnouncementConfig(input = {}) {
 export function readAnnouncementAsset(pathname) {
   const asset = ASSETS[pathname]
   if (!asset || !existsSync(asset.file)) return null
-  if (!ASSET_CACHE.has(pathname)) ASSET_CACHE.set(pathname, readFileSync(asset.file))
-  return { content: ASSET_CACHE.get(pathname), contentType: asset.contentType }
+  const st = statSync(asset.file)
+  // 按 mtime+size 做缓存键：换掉同名文件后立刻生效，不用重启进程
+  const cacheKey = `${pathname}:${st.mtimeMs}:${st.size}`
+  if (!ASSET_CACHE.has(cacheKey)) {
+    ASSET_CACHE.clear()
+    ASSET_CACHE.set(cacheKey, readFileSync(asset.file))
+  }
+  return {
+    content: ASSET_CACHE.get(cacheKey),
+    contentType: asset.contentType,
+    mtime: st.mtimeMs,
+    size: st.size,
+  }
 }

@@ -7,9 +7,10 @@ import { sendLocalMediaResponse } from './utils/localMediaResponse.js'
 import { readFileSync, mkdirSync, existsSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
 import fetch from 'node-fetch'
-import { adminPath, host, pass, port, programInfoUpdateInterval, token, userId, enableMigu, enableBuiltInSubscriptions, enableUserTokens } from "./config.js";
+import { adminPath, host, pass, passAdmin, port, programInfoUpdateInterval, token, userId, enableMigu, enableBuiltInSubscriptions, enableUserTokens } from "./config.js";
 import { getDateTimeStr } from "./utils/time.js";
-import update, { getLastPlaybackBuiltAt, localLogosFingerprint } from "./utils/updateData.js";
+import update, { getLastPlaybackBuiltAt, localLogosFingerprint } from "./utils/updateData.js"
+import { effectiveProfileId, startUserGroupWatcher } from "./utils/userGroupProfiles.js";
 import { epgBuiltToday, scheduleDailyEpgRefresh } from "./utils/dailyEpgRefresh.js";
 import { resolveUpdateIntervalHours } from "./utils/updateInterval.js";
 import { printBlue, printGreen, printGrey, printMagenta, printRed, printYellow } from "./utils/colorOut.js";
@@ -319,11 +320,29 @@ async function handleRequest(req, res) {
     }
   }
 
-  // 站长密码前缀（未走用户令牌时）：pass 为空全部放行；pass 非空只有 /<pass>/... 授权
-  if (!userAuthed && pass !== "" && (urlPath === `/${pass}` || urlPath.startsWith(`/${pass}/`))) {
+  // ---- 后台钥匙（管理员密码）：只开后台页与 /api/*，不参与内容前缀 ----
+  // 未设 passAdmin 时回退用 pass，只有一个密码的旧部署行为完全不变。
+  // 后台钥匙同时放行内容（站长自己也要能预览频道），但不改变 accessPrefix 的口径。
+  const adminKey = passAdmin || pass
+  let adminAuthed = adminKey === ""
+  if (!userAuthed && adminKey !== "" && (urlPath === `/${adminKey}` || urlPath.startsWith(`/${adminKey}/`))) {
+    adminAuthed = true
+    passAuthed = true
+    accessPrefix = `/${adminKey}`
+    routePath = urlPath.slice(`/${adminKey}`.length) || "/"
+  }
+
+  // ---- 内容钥匙（访问密码前缀）：只放行内容，不给后台与 /api ----
+  // pass 为空时 passAuthed 在函数开头就已置 true（全开）；非空则只有 /<pass>/... 授权。
+  if (!userAuthed && !adminAuthed && pass !== "" && (urlPath === `/${pass}` || urlPath.startsWith(`/${pass}/`))) {
     passAuthed = true
     accessPrefix = `/${pass}`
     routePath = urlPath.slice(`/${pass}`.length) || "/"
+  }
+
+  // 内容钥匙不得进 /api：即便 passAuthed 为真，也只有后台钥匙（或未设任何密码）才算数
+  if (pass !== "" && !adminAuthed && routePath.startsWith('/api/') && passAuthed) {
+    adminAuthed = false
   }
 
   // 公开的品牌资源，不含用户数据；只提供白名单中的文件。
@@ -339,10 +358,10 @@ async function handleRequest(req, res) {
 
   // 管理后台路由（路径可自定义，默认 /admin；支持 /<adminPath> 和 /密码/<adminPath>）
   if (routePath === `/${adminPath}`) {
-    if (!passAuthed) {
-      printRed(`管理后台访问需要密码，已拒绝未授权访问`)
+    if (!adminAuthed) {
+      printRed(`管理后台访问需要后台密码，已拒绝未授权访问`)
       res.writeHead(403, { 'Content-Type': 'text/html;charset=UTF-8' });
-      res.end(`<html><body><p>访问需要密码，请使用正确的密码路径访问管理后台。</p><p>格式: <code>/你的密码/${adminPath}</code></p></body></html>`);
+      res.end(`<html><body><p>访问后台需要「管理员密码」。</p><p>格式: <code>/管理员密码/${adminPath}</code>（不是订阅用的访问密码）</p></body></html>`);
       return
     }
     // 返回管理页面
@@ -396,9 +415,9 @@ async function handleRequest(req, res) {
 
   // API 路由
   if (routePath.startsWith('/api/')) {
-    // 鉴权：与页面一致，使用路径中的访问密码（前端在密码模式下会请求 /<pass>/api/...）。
-    // 替代旧的、可被伪造的 Referer 头校验。
-    if (!passAuthed) {
+    // 鉴权：只认后台钥匙（管理员密码）。内容密码持有者即便能拉播放列表，也进不了 API。
+    // 前端在密码模式下请求 /<后台密码>/api/...。
+    if (!adminAuthed) {
       res.writeHead(403, { 'Content-Type': 'application/json;charset=UTF-8' });
       res.end(JSON.stringify({ success: false, message: '未授权访问' }));
       return
@@ -1156,10 +1175,25 @@ async function handleRequest(req, res) {
       return
     }
     const total = asset.content.length
+    // ETag / Last-Modified 是 ExoPlayer 的 SimpleCache 建立索引的必要条件。
+    // 缺这两个头时，TVBox 首次能播、缓存写不完整，切走再切回来会黑屏，
+    // 只有重启播放器（或电视）才恢复。2026-12-04 踩过。
+    const lastModified = new Date(asset.mtime).toUTCString()
+    const etag = `"${asset.size.toString(16)}-${Math.floor(asset.mtime).toString(16)}"`
     const baseHeaders = {
       'Content-Type': asset.contentType,
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'public, max-age=86400',
+      'ETag': etag,
+      'Last-Modified': lastModified,
+      // 公告短片缓存 5 分钟：太短每次都回源（慢），太长改了文件客户端仍拿旧内容（可能黑屏）
+      'Cache-Control': 'public, max-age=300',
+    }
+    // 条件请求直接 304，省流量也避免播放器重复整包下载
+    if ((headers['if-none-match'] && headers['if-none-match'] === etag)
+        || (headers['if-modified-since'] && headers['if-modified-since'] === lastModified)) {
+      res.writeHead(304, baseHeaders)
+      res.end()
+      return
     }
     const range = String(headers.range || '').match(/^bytes=(\d*)-(\d*)$/)
     if (headers.range && !range) {
@@ -1192,6 +1226,40 @@ async function handleRequest(req, res) {
       ...(range ? { 'Content-Range': `bytes ${start}-${end}/${total}` } : {}),
     })
     if (method === 'HEAD') res.end(); else res.end(body)
+    return
+  }
+
+  // 公告 HLS 分片：/assets/hls-<name>/<file>（index.m3u8 与 segNNN.ts）
+  // 走独立目录，文件名限定安全字符，仍然落在鉴权之后
+  const hlsAsset = routePath.match(/^\/assets\/(hls-[a-z0-9-]+)\/([A-Za-z0-9._-]+)$/)
+  if (hlsAsset) {
+    if (method !== 'GET' && method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return }
+    const hlsFile = dataPath(`../assets/${hlsAsset[1]}/${hlsAsset[2]}`)
+    let buf = null
+    try { buf = readFileSync(hlsFile) } catch (e) { buf = null }
+    if (!buf) { res.writeHead(404, { 'Content-Type': 'text/plain;charset=UTF-8' }); res.end('hls asset not found'); return }
+    const isPlaylist = hlsAsset[2].endsWith('.m3u8')
+    const total = buf.length
+    const hdr = {
+      'Content-Type': isPlaylist ? 'application/vnd.apple.mpegurl' : 'video/mp2t',
+      'Accept-Ranges': 'bytes',
+      // 清单每次校验，分片可长缓存：切回频道时清单重新拉、分片命中缓存
+      'Cache-Control': isPlaylist ? 'no-store' : 'public, max-age=86400',
+    }
+    const rng = String(headers.range || '').match(/^bytes=(\d*)-(\d*)$/)
+    if (headers.range && !rng) { res.writeHead(416, { ...hdr, 'Content-Range': `bytes */${total}` }); res.end(); return }
+    let st = 0, en = total - 1
+    if (rng) {
+      if (!rng[1] && rng[2]) { st = Math.max(0, total - Number(rng[2])) }
+      else { st = Number(rng[1] || 0); if (rng[2]) en = Number(rng[2]) }
+      en = Math.min(en, total - 1)
+      if (!Number.isFinite(st) || !Number.isFinite(en) || st < 0 || st > en || st >= total) {
+        res.writeHead(416, { ...hdr, 'Content-Range': `bytes */${total}` }); res.end(); return
+      }
+    }
+    const slice = buf.subarray(st, en + 1)
+    res.writeHead(rng ? 206 : 200, { ...hdr, 'Content-Length': slice.length, ...(rng ? { 'Content-Range': `bytes ${st}-${en}/${total}` } : {}) })
+    if (method === 'HEAD') res.end(); else res.end(slice)
     return
   }
 
@@ -1534,7 +1602,8 @@ async function handleRequest(req, res) {
   // 接口
   if (interfaceList.includes(routeUrlPath)) {
     // 用户绑定了档则用其绑定档（一人一内容），否则用 query 的 ?profile=
-    const effectiveProfile = (currentUser && currentUser.profile) ? currentUser.profile : profileParam
+    // 一人选组：allow 模式的用户走自动档 ug-<id>，否则沿用绑定档（没有用户时才认 ?profile=）
+    const effectiveProfile = currentUser ? (effectiveProfileId(currentUser) || profileParam) : profileParam
     // 兼容版订阅（issue #98）：?relay=1 输出 /relay/<pid> 清单直出路径；?relay=2 输出
     // /proxy/<pid> 全代理路径（分片也经服务器转发）。其他取值按不开启处理。
     const relayParam = routeUrl.match(/[?&]relay=([12])(?:&|$)/)?.[1] || ''
@@ -1796,6 +1865,8 @@ process.on('uncaughtException', (err) => {
 })
 
 server.listen(port, async () => {
+  // 一人选组：新分组上线后自动补进各用户档的 deletedGroups
+  startUserGroupWatcher()
   // 填错的间隔（0、小数、负数、非数字、太大）会让 setInterval 退成 1 毫秒，完整更新每毫秒并发
   // 跑一次（issue #246）。按 1～168 小时兜住，没按配置走时打一行提示
   const { hours: updateInterval, warning: updateIntervalWarning } = resolveUpdateIntervalHours(programInfoUpdateInterval)

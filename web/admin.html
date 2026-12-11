@@ -959,6 +959,136 @@
         }
 
         /* 走后台「网络代理」的模块（registry.js 的 outbound: 'proxy'），跟分类角标并排 */
+        /* 设置 → 统计 */
+        .visit-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-top: 14px;
+        }
+        .visit-card {
+            border: 1px solid var(--ui-line, #e3e6ea);
+            border-radius: 10px;
+            padding: 14px 16px;
+            background: var(--ui-bg-soft, #fafbfc);
+        }
+        .visit-card-n {
+            font-size: 26px;
+            font-weight: 600;
+            line-height: 1.15;
+            color: var(--ui-text, #1f2328);
+        }
+        .visit-card-l {
+            font-size: 13px;
+            color: var(--ui-text-2, #57606a);
+            margin-top: 4px;
+        }
+        .visit-card-s {
+            font-size: 12px;
+            color: var(--ui-text-3, #8b949e);
+            margin-top: 2px;
+        }
+        .visit-chart {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            height: 160px;
+            margin-top: 16px;
+            padding-bottom: 26px;
+            position: relative;
+        }
+        .visit-chart .bar {
+            flex: 1 1 0;
+            min-width: 8px;
+            background: linear-gradient(180deg, #4f8cff, #2f6fe4);
+            border-radius: 4px 4px 0 0;
+            position: relative;
+            transition: opacity .15s;
+        }
+        .visit-chart .bar:hover { opacity: .78; }
+        .visit-chart .bar.empty { background: var(--ui-line, #e3e6ea); }
+        .visit-chart .bar.today { opacity: .45; }
+        .visit-chart .bar.today .v { color: #d29922; }
+        .visit-chart .bar .v {
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: var(--ui-text-2, #57606a);
+            white-space: nowrap;
+        }
+        .visit-chart .bar .d {
+            position: absolute;
+            bottom: -22px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: var(--ui-text-3, #8b949e);
+            white-space: nowrap;
+        }
+        .visit-bars { margin-top: 12px; }
+        .visit-bars .row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        .visit-bars .nm { width: 96px; flex: none; color: var(--ui-text-2, #57606a); }
+        .visit-bars .track { flex: 1 1 auto; height: 14px; background: var(--ui-line, #eef0f3); border-radius: 7px; overflow: hidden; }
+        .visit-bars .fill { height: 100%; background: linear-gradient(90deg, #58a6ff, #2f6fe4); border-radius: 7px; }
+        .visit-bars .num { width: 54px; flex: none; text-align: right; color: var(--ui-text, #1f2328); }
+        .visit-table {
+            margin-top: 12px;
+            font-size: 13px;
+            /* 手机上 IPv6 太长会把列挤出容器，允许横向滚动 */
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .visit-table table { width: 100%; border-collapse: collapse; }
+        .visit-table .tbl-min { min-width: 420px; }
+        .visit-table th, .visit-table td {
+            padding: 7px 10px;
+            text-align: left;
+            border-bottom: 1px solid var(--ui-line, #eef0f3);
+        }
+        .visit-table th { color: var(--ui-text-3, #8b949e); font-weight: 500; }
+        .visit-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .visit-table .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+        .visit-empty { padding: 18px 0; color: var(--ui-text-3, #8b949e); font-size: 13px; }
+
+        @media (max-width: 720px) {
+            /* 手机上 IPv6 天生装不下三列，整表改成一行一张卡片，不再横向滚动 */
+            .visit-table { overflow-x: visible; }
+            .visit-table .tbl-min { min-width: 0; }
+            .visit-table thead { display: none; }
+            .visit-table table, .visit-table tbody, .visit-table tr, .visit-table td { display: block; width: auto; }
+            .visit-table tr {
+                border: 1px solid var(--ui-line, #eef0f3);
+                border-radius: 8px;
+                padding: 9px 11px;
+                margin-bottom: 8px;
+                background: var(--ui-bg-soft, #fafbfc);
+            }
+            .visit-table td {
+                border: none;
+                padding: 2px 0;
+                text-align: left;
+                font-size: 13px;
+            }
+            .visit-table td.num { text-align: left; }
+            .visit-table td[data-l]::before {
+                content: attr(data-l) "  ";
+                color: var(--ui-text-3, #8b949e);
+                font-size: 12px;
+            }
+            .visit-table .mono { font-size: 12px; word-break: break-all; }
+            .visit-chart { gap: 3px; height: 140px; }
+            .visit-chart .bar .d { font-size: 10px; }
+            .visit-bars .nm { width: 78px; }
+        }
+
         .source-badge.proxy {
             background: var(--ui-info-soft);
             color: var(--ui-link);
@@ -4638,6 +4768,30 @@
         </div>
     </div>
 
+    <div class="modal form-modal" id="groupPickModal" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="modal-content" style="max-width:640px;">
+            <button type="button" class="extractor-modal-close" onclick="cancelGroupPicker()" aria-label="关闭">×</button>
+            <h3>选择频道组 · <span id="gpUserName"></span></h3>
+            <div class="system-config-hint" style="margin:0 0 10px;">
+                勾选的组才会出现在这个人的订阅里（客户端与网页播放器同时生效）。<b>以后新增的分组不会自动给他</b>，需要回来再勾一次。
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center;">
+                <button class="btn btn-sm" onclick="gpPreset('all')">全选</button>
+                <button class="btn btn-sm" onclick="gpPreset('none')">清空</button>
+                <button class="btn btn-sm" onclick="gpPreset('cctv')">只要央视系</button>
+                <button class="btn btn-sm" onclick="gpPreset('local')">只要地方</button>
+                <input type="text" id="gpSearch" placeholder="筛选组名…" style="margin:0;font-size:12px;width:150px;" oninput="gpRender()">
+                <span id="gpCount" style="font-size:12px;color:var(--ui-subtle);"></span>
+            </div>
+            <div id="gpStale" style="display:none;margin:0 0 8px;padding:8px 10px;border-radius:6px;background:rgba(248,113,113,.12);color:#f87171;font-size:12px;line-height:1.7;"></div>
+            <div id="gpList" style="max-height:46vh;overflow:auto;border:1px solid var(--ui-line);border-radius:6px;padding:8px;"></div>
+            <div class="modal-actions" style="margin-top:14px;">
+                <button type="button" class="btn btn-sm" onclick="cancelGroupPicker()">取消</button>
+                <button type="button" class="btn btn-sm btn-success" onclick="saveGroupPicker()">保存</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 消息推送：添加 / 编辑渠道 -->
     <div class="modal" id="notifyModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="notifyFormTitle">
         <div class="modal-content notify-modal-content">
@@ -4939,6 +5093,8 @@
                     <button class="mode-switch-btn" onclick="switchSettingsTab(5)">消息推送</button>
                     <button class="mode-switch-btn" onclick="switchSettingsTab(6)">备份迁移</button>
                     <button class="mode-switch-btn" onclick="switchSettingsTab(7)">网络代理</button>
+                    <button class="mode-switch-btn" onclick="switchSettingsTab(8)">统计</button>
+                    <button class="mode-switch-btn" onclick="switchSettingsTab(9)">监控</button>
                 </div>
 
                 <div class="settings-subpanel active" id="settingsSub0">
@@ -4963,8 +5119,14 @@
                         <div class="system-config-item">
                             <label>访问密码 <span class="sys-badge is-address" title="保存后后台和订阅地址会变，页面会自动跳到新地址">改后地址会变</span></label>
                             <input type="text" id="sysPass" oninput="setSaveDirty('sysconfig')" placeholder="留空表示无密码">
-                            <div class="system-config-hint">设置后访问格式：http://ip:port/密码/...</div>
+                            <div class="system-config-hint">只锁<strong>内容</strong>（播放列表 / 节目单 / 频道流 / 网页播放器）：设了之后订阅地址变成 <code>/密码/interface.m3u</code>。它<strong>打不开后台</strong>，可以放心发给家人。</div>
                             <div class="system-config-hint sys-env-hint" data-env-field="pass" hidden>docker-compose 里设了 <code>mpass</code>：清空保存后仍按它生效，要去掉请改 compose 后重启容器。</div>
+                        </div>
+                        <div class="system-config-item">
+                            <label>管理员密码 <span class="sys-badge is-address" title="保存后后台地址会变，页面会自动跳到新地址">改后地址会变</span></label>
+                            <input type="text" id="sysPassAdmin" oninput="setSaveDirty('sysconfig')" placeholder="留空则沿用访问密码">
+                            <div class="system-config-hint">只开<strong>后台与 API</strong>：访问格式 <code>/管理员密码/后台路径</code>。留空则回退用上面的访问密码。这一把<strong>同时也能看内容</strong>（站长要预览），所以别和访问密码设成一样。</div>
+                            <div class="system-config-hint sys-env-hint" data-env-field="passAdmin" hidden>docker-compose 里设了 <code>madminpass</code>：清空保存后仍按它生效。</div>
                         </div>
                         <div class="system-config-item">
                             <label>管理页面路径 <span class="sys-badge is-address" title="保存后后台和订阅地址会变，页面会自动跳到新地址">改后地址会变</span></label>
@@ -5198,6 +5360,134 @@
                 <div class="system-config-hint" style="margin:0 0 10px;">保存即生效，不用重启服务。</div>
                 <div class="system-config-actions" style="justify-content:flex-start;">
                     <button class="btn btn-success" data-save-scope="proxy" onclick="saveProxyConfig()">保存代理设置</button>
+                </div>
+                </div>
+
+                <div class="settings-subpanel" id="settingsSub8">
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">收视统计</div>
+                        <div class="sys-section-desc">按 nginx 访问日志统计的「活跃设备」：同一天里至少拉过一次视频的独立网络（IPv6 归一到 /64，IPv4 用全址）。Cloudflare 边缘、部署机自身、常见爬虫都已排除。一次点击刷新不会重复计数，但换网络、换播放器会算成两台。</div>
+                    </div>
+
+                    <div class="visit-cards">
+                        <div class="visit-card"><div class="visit-card-n" id="vsToday">–</div><div class="visit-card-l">最新一天</div><div class="visit-card-s" id="vsTodaySub">统计中</div></div>
+                        <div class="visit-card"><div class="visit-card-n" id="vsAvg">–</div><div class="visit-card-l">近 7 天日均</div><div class="visit-card-s" id="vsAvgSub">台/天</div></div>
+                        <div class="visit-card"><div class="visit-card-n" id="vsTotal">–</div><div class="visit-card-l">累计设备</div><div class="visit-card-s" id="vsTotalSub">去重</div></div>
+                        <div class="visit-card"><div class="visit-card-n" id="vsRate">–</div><div class="visit-card-l">收视率</div><div class="visit-card-s" id="vsRateSub">今日 / 峰值</div></div>
+                    </div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">每日设备数</div>
+                        <div class="sys-section-desc">柱高按设备数比例。<span id="vsChartHint"></span></div>
+                    </div>
+                    <div class="visit-chart" id="vsChart"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">今日客户端分布</div>
+                        <div class="sys-section-desc">同一网络用不同播放器会各算一台。</div>
+                    </div>
+                    <div class="visit-bars" id="vsClients"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">今日播放最多的网络</div>
+                        <div class="sys-section-desc">播放请求数（分片级别，一个频道看 1 分钟约 10~20 次）。</div>
+                    </div>
+                    <div class="visit-table" id="vsTop"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">每日明细</div>
+                        <div class="sys-section-desc">每天 00:10 由主 VPS 统计前一天并写入，最多保留全部历史。</div>
+                    </div>
+                    <div class="visit-table" id="vsDays"></div>
+                </section>
+                </div>
+
+                <div class="settings-subpanel" id="settingsSub9">
+                <style>
+                #settingsSub9 .mon-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+                #settingsSub9 .mon-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+                #settingsSub9 .mon-card { padding:14px 16px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-surface); }
+                #settingsSub9 .mon-n { font-size:22px; font-weight:650; line-height:1.25; color:var(--ui-text); word-break:break-all; }
+                #settingsSub9 .mon-l { margin-top:4px; font-size:12px; color:var(--ui-text-secondary); }
+                #settingsSub9 .mon-s { margin-top:2px; font-size:12px; color:#8b949e; }
+                #settingsSub9 .mon-ok { color:#3fb950; }
+                #settingsSub9 .mon-bad { color:#f85149; }
+                #settingsSub9 .mon-sec { margin-top:16px; }
+                #settingsSub9 .mon-sec-h { font-size:14px; font-weight:600; color:var(--ui-text); margin-bottom:8px; }
+                #settingsSub9 .mon-k { white-space:nowrap; font-family:var(--ui-font-mono, ui-monospace, monospace); font-size:12px; padding:5px 18px 5px 0; vertical-align:top; }
+                #settingsSub9 .mon-gloss { display:block; font-size:11px; color:#8b949e; margin-top:1px; }
+                #settingsSub9 .mon-v { word-break:break-all; line-height:1.7; padding:5px 0; width:100%; }
+                #settingsSub9 .mon-raw { margin-top:18px; }
+                #settingsSub9 .mon-raw pre { margin:8px 0 0; padding:12px 14px; border:1px solid var(--ui-line); border-radius:10px; background:var(--ui-surface-soft); font-size:12px; line-height:1.65; white-space:pre-wrap; word-break:break-all; color:var(--ui-text-secondary); }
+                #settingsSub9 .mon-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+                #settingsSub9 .mon-chip { display:inline-flex; align-items:baseline; gap:6px; padding:5px 11px; border:1px solid var(--ui-line); border-radius:999px; background:var(--ui-surface); font-size:12px; }
+                #settingsSub9 .mon-chip span { color:var(--ui-text-secondary); }
+                #settingsSub9 .mon-chip b { font-weight:650; color:var(--ui-text); font-variant-numeric:tabular-nums; }
+                #settingsSub9 .mon-chip.mon-chip-bad b { color:#f85149; }
+                @media (max-width:720px) { #settingsSub9 .mon-n { font-size:19px; } }
+                </style>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">红果链路</div>
+                        <div class="sys-section-desc">红果短剧在 <code>/alert</code> 里是独立的 <code>hongguo</code> 段，与抖音互不影响。榜单 cron 每 30 分钟刷一次，条数固定 20+20；<code>expire</code> 提到期不等于播不了 —— <code>hgproxy</code> 取流时现签兜底，和抖音的 vid 现换是同一套思路。</div>
+                    </div>
+                    <div class="mon-head">
+                        <span class="system-config-hint" style="margin:0;" id="hgStamp">正在读取…</span>
+                        <button type="button" class="btn btn-sm" onclick="loadMonitor(true)">立即刷新</button>
+                    </div>
+                    <div class="mon-cards">
+                        <div class="mon-card"><div class="mon-n" id="hgStatus">–</div><div class="mon-l">判定</div><div class="mon-s" id="hgStatusSub">STATUS</div></div>
+                        <div class="mon-card"><div class="mon-n" id="hgAge">–</div><div class="mon-l">榜单刷新</div><div class="mon-s" id="hgAgeSub">cron 每 30 分钟</div></div>
+                        <div class="mon-card"><div class="mon-n" id="hgTotal">–</div><div class="mon-l">条目</div><div class="mon-s" id="hgTotalSub">热果榜 + 臻果榜</div></div>
+                        <div class="mon-card"><div class="mon-n" id="hgProbe">–</div><div class="mon-l">抽测</div><div class="mon-s">probe</div></div>
+                        <div class="mon-card"><div class="mon-n" id="hgExpire">–</div><div class="mon-l">最近到期</div><div class="mon-s" id="hgExpireSub">现签兜底</div></div>
+                    </div>
+                    <div class="mon-chips" id="hgChips"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">抖音链路</div>
+                        <div class="sys-section-desc">数据来自上海小鸡（8.133.174.172）的 <code>/alert</code>，由主 VPS 反代到 <code>/monitor/alert</code>。这是抖音、红果两条链路共同的运行状态出口：<code>STATUS</code> 由缓存新鲜度与抽测共同决定，最后一次自检距今超过 20 分钟就该怀疑小鸡那边停了。</div>
+                    </div>
+                    <div class="mon-head">
+                        <span class="system-config-hint" style="margin:0;" id="monStamp">正在读取…</span>
+                        <button type="button" class="btn btn-sm" onclick="loadMonitor(true)">立即刷新</button>
+                    </div>
+                    <div class="mon-cards">
+                        <div class="mon-card"><div class="mon-n" id="monStatus">–</div><div class="mon-l">判定</div><div class="mon-s" id="monStatusSub">STATUS</div></div>
+                        <div class="mon-card"><div class="mon-n" id="monRun">–</div><div class="mon-l">最近一轮运行</div><div class="mon-s" id="monRunSub">last_run</div></div>
+                        <div class="mon-card"><div class="mon-n" id="monAge">–</div><div class="mon-l">最旧地址</div><div class="mon-s" id="monAgeSub">签名约 2 小时过期</div></div>
+                        <div class="mon-card"><div class="mon-n" id="monProbe">–</div><div class="mon-l">抽测</div><div class="mon-s" id="monProbeSub">probe</div></div>
+                        <div class="mon-card"><div class="mon-n" id="monVid">–</div><div class="mon-l">签名命中</div><div class="mon-s" id="monVidSub">vid 覆盖率</div></div>
+                    </div>
+                    <div class="mon-chips" id="monChips"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">明细</div>
+                        <div class="sys-section-desc">按 <code>/alert</code> 的空行分段原样铺开，键名保留英文，方便和服务器上 <code>curl</code> 的结果逐行对。</div>
+                    </div>
+                    <div id="monBlocks"></div>
+                </section>
+
+                <section class="sys-section mon-raw">
+                    <details>
+                        <summary style="cursor:pointer; font-size:13px; color:var(--ui-text-secondary);">原始输出（解析不全时看这里）</summary>
+                        <pre id="monRaw">—</pre>
+                    </details>
+                </section>
                 </div>
                 </div>
             </div>
@@ -7663,6 +7953,7 @@
         }
 
         function renderUsers() {
+            if (typeof ensureRenameMap === 'function') ensureRenameMap();
             renderAlerts();   // 用户增删会改变「没设访问密码」那条提醒
             const box = document.getElementById('userList');
             if (!box) return;
@@ -7700,6 +7991,25 @@
                         <button class="btn btn-sm" onclick="copyToClipboard('${pb.replace(/'/g, "\\'")}', 'EPG 地址')">复制 EPG</button>
                         <button class="btn btn-sm" onclick="copyToClipboard('${txt.replace(/'/g, "\\'")}', 'txt 地址')">复制 txt</button>
                         <span style="font-size:12px;color:var(--ui-subtle);">绑定档 <select onchange="updateUserProfile('${u.id}', this.value)" style="font-size:12px;">${profOpts}</select></span>
+                    </div>
+                    <div style="font-size:12px;color:var(--ui-subtle);margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <span>频道组：</span>
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="gm_${u.id}" ${u.groupsMode === 'allow' ? '' : 'checked'} onchange="setUserGroupsMode('${u.id}','all')"> 全部
+                        </label>
+                        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                            <input type="radio" name="gm_${u.id}" ${u.groupsMode === 'allow' ? 'checked' : ''} onchange="setUserGroupsMode('${u.id}','allow')"> 指定分组
+                        </label>
+                        <span style="color:var(--ui-text);">${u.groupsMode === 'allow'
+                            ? escapeHtml((u.groups || []).length + ' 组' + ((u.groups || []).length ? '：' + (u.groups || []).slice(0, 3).map(gpDisplay).join('、') + ((u.groups || []).length > 3 ? ' …' : '') : '（还没选）'))
+                            : '全量'}</span>
+                        <button class="btn btn-sm" onclick="openGroupPicker('${u.id}')">选择分组…</button>
+                    </div>
+                    <div style="font-size:12px;color:var(--ui-subtle);margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                        <span>网页播放：</span>
+                        <code style="font-size:12px;">${escapeHtml((window.location.origin + '/u/' + u.token + '/live/'))}</code>
+                        <button class="btn btn-sm" onclick="copyToClipboard('${(window.location.origin + '/u/' + u.token + '/live/').replace(/'/g, "\\'")}', '网页播放地址')">复制</button>
+                        <button class="btn btn-sm" onclick="window.open('${(window.location.origin + '/u/' + u.token + '/live/').replace(/'/g, "\\'")}', '_blank')">打开</button>
                     </div>
                     <div style="font-size:12px;color:var(--ui-subtle);margin-top:6px;">最近访问：${escapeHtml(last)} · 请求数 ${u.reqCount || 0}${clients.summary}</div>
                     ${clients.details}
@@ -8046,6 +8356,142 @@
                 if (modal.style.display === 'block') closeFormModal(modal.id);
             });
         });
+
+        // ===== 一人选组：勾选分组 → 后端自动维护 ug-<用户id> 档 =====
+        let gpState = { userId: '', selected: new Set(), groups: [], view: [], renameMap: {} };
+
+        // 分组重命名（我的频道里改的名字）只影响展示层，底层仍用原始名过滤，
+        // 所以这里「显示用新名、存取用原���名」，否则用户勾完一保存就失效。
+        function gpDisplay(raw) { return (gpState.renameMap && gpState.renameMap[raw]) || raw; }
+
+        let gpRenameLoading = false;
+        async function ensureRenameMap() {
+            if (Object.keys(gpState.renameMap || {}).length || gpRenameLoading) return;
+            gpRenameLoading = true;
+            try {
+                const base = API_PREFIX + '/api/my-playlist-config' + profileQuery();
+                const url = base + (base.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+                const r = await fetch(url);
+                const j = await r.json();
+                const c = (j && j.data) || j || {};
+                gpState.renameMap = c.groupRenameMap || {};
+                renderUsers();   // 改名表到手后重画一次卡片
+            } catch (e) { /* 拿不到就按原名显示 */ }
+            gpRenameLoading = false;
+        }
+
+        async function ensureAllGroups() {
+            ensureRenameMap();
+            gpState.groups = [];
+            gpState.renameMap = {};
+            const bust = (API_PREFIX + '/api/channels').indexOf('?') >= 0 ? '&' : '?';
+            try {
+                const cfgBase = API_PREFIX + '/api/my-playlist-config' + profileQuery();
+                const cfgUrl = cfgBase + (cfgBase.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+                const [cr, fr] = await Promise.all([
+                    fetch(API_PREFIX + '/api/channels' + bust + '_t=' + Date.now()),
+                    fetch(cfgUrl).catch(() => null)
+                ]);
+                if (fr && fr.ok) {
+                    const cfg = await fr.json();
+                    const c = (cfg && cfg.data) || cfg || {};
+                    gpState.renameMap = c.groupRenameMap || {};
+                }
+                const payload = await cr.json();
+                const list = Array.isArray(payload) ? payload : ((payload && payload.data) || []);
+                gpState.groups = list
+                    .map(g => ({ name: String(g && g.name || ''), count: ((g && g.dataList) || []).length }))
+                    .filter(g => g.name)
+                    .sort((a, b) => b.count - a.count || gpDisplay(a.name).localeCompare(gpDisplay(b.name), 'zh'));
+            } catch (e) { gpState.groups = []; }
+            return gpState.groups;
+        }
+
+        async function openGroupPicker(id) {
+            const u = (usersConfig.users || []).find(x => x.id === id);
+            if (!u) return;
+            gpState.userId = id;
+            gpState.selected = new Set(u.groupsMode === 'allow' ? (u.groups || []) : []);
+            const t = document.getElementById('gpUserName');
+            if (t) t.textContent = u.name || '未命名';
+            const sb = document.getElementById('gpSearch');
+            if (sb) sb.value = '';
+            await ensureAllGroups();
+            gpRender();
+            openFormModal('groupPickModal', 'gpSearch');
+        }
+
+        function cancelGroupPicker() {
+            closeFormModal('groupPickModal');
+            renderUsers();   // 单选框已经视觉翻转，取消时按真实数据回滚
+        }
+
+        function gpRender() {
+            const box = document.getElementById('gpList');
+            if (!box) return;
+            const kw = ((document.getElementById('gpSearch') || {}).value || '').trim();
+            gpState.view = gpState.groups.filter(g => !kw || g.name.includes(kw) || gpDisplay(g.name).includes(kw));
+            const alive = new Set(gpState.groups.map(g => g.name));
+            const dead = [...gpState.selected].filter(n => !alive.has(n));
+            box.innerHTML = gpState.view.map((g, i) => {
+                const disp = gpDisplay(g.name);
+                const renamed = disp !== g.name;
+                return `<label style="display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" style="flex:0 0 16px;width:16px;height:16px;margin:0;" ${gpState.selected.has(g.name) ? 'checked' : ''} onchange="gpToggle(${i}, this.checked)">
+                <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(disp)}${renamed ? ' <span style="color:var(--ui-subtle);font-size:11px;">（原 ' + escapeHtml(g.name) + '）</span>' : ''}</span>
+                <span style="color:var(--ui-subtle);font-size:12px;">${g.count}</span>
+            </label>`;
+            }).join('');
+            const el = document.getElementById('gpCount');
+            if (el) el.textContent = '已选 ' + gpState.selected.size + ' 组 / 共 ' + gpState.groups.length + ' 组';
+            const warn = document.getElementById('gpStale');
+            if (warn) {
+                if (dead.length) {
+                    warn.style.display = 'block';
+                    warn.innerHTML = '⚠️ 有 ' + dead.length + ' 个勾选已失效（分组被改名或删除）：'
+                        + dead.map(d => '<code>' + escapeHtml(d) + '</code>').join('、')
+                        + '　保存时会自动去掉。';
+                } else { warn.style.display = 'none'; warn.innerHTML = ''; }
+            }
+        }
+
+        function gpToggle(i, on) {
+            const g = gpState.view[i];
+            if (!g) return;
+            if (on) gpState.selected.add(g.name); else gpState.selected.delete(g.name);
+            gpRender();
+        }
+
+        function gpPreset(kind) {
+            const names = gpState.groups.map(g => g.name);
+            if (kind === 'all') gpState.selected = new Set(names);
+            else if (kind === 'none') gpState.selected = new Set();
+            else if (kind === 'cctv') gpState.selected = new Set(names.filter(n => /央视|CCTV|CGTN/i.test(n)));
+            else if (kind === 'local') gpState.selected = new Set(names.filter(n => /地方|卫视|省|市/.test(n)));
+            gpRender();
+        }
+
+        async function saveGroupPicker() {
+            const alive = new Set(gpState.groups.map(g => g.name));
+            const dropped = [...gpState.selected].filter(n => !alive.has(n));
+            const groups = [...gpState.selected].filter(n => alive.has(n));
+            if (!groups.length) { showStatus('至少选一个分组', 'error'); return; }
+            const r = await usersPost({ action: 'update', id: gpState.userId, fields: { groups, groupsMode: 'allow' } });
+            if (r.success) {
+                usersConfig = r.data;
+                renderUsers();
+                closeFormModal('groupPickModal');
+                showStatus('已保存：该用户只看 ' + groups.length + ' 个分组'
+                    + (dropped.length ? '（已去掉 ' + dropped.length + ' 个失效分组）' : ''), 'success');
+            } else showStatus(r.message || '保存失败', 'error');
+        }
+
+        async function setUserGroupsMode(id, mode) {
+            if (mode === 'allow') { openGroupPicker(id); return; }   // 先选组再落库，避免中途变成「什么都看不到」
+            const r = await usersPost({ action: 'update', id, fields: { groupsMode: 'all' } });
+            if (r.success) { usersConfig = r.data; renderUsers(); showStatus('已切回全量', 'success'); }
+            else { showStatus(r.message || '操作失败', 'error'); renderUsers(); }
+        }
 
         function openUserModal() {
             document.getElementById('userNewName').value = '';
@@ -10815,6 +11261,13 @@
             document.getElementById('sysPort').value = systemConfig.port || 1905;
             document.getElementById('sysHost').value = systemConfig.host || '';
             document.getElementById('sysPass').value = systemConfig.pass || '';
+            document.getElementById('sysPassAdmin').value = systemConfig.passAdmin || '';
+            // 订阅地址要用「内容钥匙」拼，不能用后台钥匙（后台地址发给播放器会打不开）
+            window.__contentPrefix = systemConfig.contentPrefix || '';
+            // 记一个「已从服务端拿到」的标记：密码被清空时前缀是空串，
+            // 而 `__contentPrefix || API_PREFIX` 会把空串当成没值，退回旧的前缀（改密码后地址不跟手的根因）。
+            window.__contentPrefixSet = true;
+            renderSubscribeBar();   // 钥匙前缀是本轮才拿到的，重渲一次，免得首屏用后台钥匙拼地址
             document.getElementById('sysAdminPath').value = systemConfig.adminPath || 'admin';
             document.getElementById('sysProgramInterval').value = systemConfig.programInfoUpdateInterval || '8';
             document.getElementById('sysEnableDisplayNameUnify').checked = systemConfig.enableDisplayNameUnify === true;
@@ -11023,6 +11476,7 @@ if(success){
                     port: port,
                     host: host,
                     pass: passInput,
+                    passAdmin: document.getElementById('sysPassAdmin').value,
                     adminPath: adminPathInput,
                     programInfoUpdateInterval: String(intervalHours),
                     enableDisplayNameUnify: document.getElementById('sysEnableDisplayNameUnify').checked,
@@ -11058,6 +11512,10 @@ if(success){
                     // 当前入口就是 location.pathname（/admin 或 /密码/admin），直接比对。
                     const entry = result.entry || window.location.pathname;
                     const apiPrefix = result.apiPrefix !== undefined ? result.apiPrefix : API_PREFIX;
+                    // 服务端 reloadConfig() 已生效：立刻把页面里的前缀换成新的，
+                    // 否则「我的频道」订阅栏、多套配置档弹窗里的地址还停在旧密码上（用户实测踩到）。
+                    window.__contentPrefix = apiPrefix;
+                    window.__contentPrefixSet = true;
                     const editedWhileSaving = systemConfigEditVersion !== editVersion;
                     const portChanged = String(port) !== String((systemConfig && systemConfig.port) || '');
                     if (entry !== window.location.pathname) {
@@ -11079,6 +11537,9 @@ if(success){
                         return false; // 保存并重启不能丢掉后来改的内容
                     }
                     showStatus(result.message, 'success');
+                    try { renderSubscribeBar(); } catch (e) {}
+                    const pm = document.getElementById('profileModal');
+                    if (pm && pm.style.display === 'block') { try { renderProfileList(); } catch (e) {} }
                     return portChanged ? { entry, apiPrefix, portChanged } : true;
                 } else {
                     showStatus(result.message || '保存失败', 'error');
@@ -11517,17 +11978,22 @@ if(success){
         let groupSelectMode = false;           // 左栏分组多选：勾几个分组一起移动或隐藏，与组内频道的批量管理互不相干
         const selectedGroupNames = new Set();  // 勾选的分组按显示名记：保存后重新加载，下标会变
         const SYSTEM_ANNOUNCEMENT_ID = 'iptv-announcement';
-        // 系统频道：公告 + 央视频登录教程 + 「网络分享」添加教程，都在「公告」分组、可逐条隐藏、不能删/移/改名/改序。
+        // 系统频道：公告 + 央视频登录教程 + 「网络分享」添加教程 + AI 助理使用指引，都在「公告」分组、可逐条隐藏、不能删/移/改名/改序。
         // 与服务端 utils/announcement.js 的 SYSTEM_CHANNELS 对应。
-        const SYSTEM_CHANNEL_IDS = new Set([SYSTEM_ANNOUNCEMENT_ID, 'iptv-ysp-login-guide', 'iptv-from-the-web-guide']);
+        const SYSTEM_CHANNEL_IDS = new Set([SYSTEM_ANNOUNCEMENT_ID, 'iptv-ysp-login-guide', 'iptv-from-the-web-guide', 'iptv-ai-guide', 'ai-guide-live']);
         const SYSTEM_CHANNEL_NOTES = {
             'iptv-announcement': '项目自带的使用说明与版权提示短片',
             'iptv-ysp-login-guide': '演示如何从浏览器复制 Cookie 把央视频登录态导入 iPTV 的教程短片，给 Docker / NAS 用户看的',
             'iptv-from-the-web-guide': '演示如何把仓库 from-the-web.m3u 里的网络第三方源作为订阅添加到 iPTV 的教程短片，给想自己加回这些频道的用户看的',
+            'iptv-ai-guide': '演示网页播放器的 AI 圆钮与电视端扫码拍屏问答怎么用，以及 AI 只看当前一帧的边界说明',
+            'ai-guide-live': '演示网页播放器的 AI 圆钮与电视端扫码拍屏问答怎么用，以及 AI 只看当前一帧的边界说明（自定义源版）',
         };
 
         function isSystemAnnouncementChannel(channel) {
-            return SYSTEM_CHANNEL_IDS.has(channel?.id) || SYSTEM_CHANNEL_IDS.has(channel?.tvgId);
+            if (SYSTEM_CHANNEL_IDS.has(channel?.id) || SYSTEM_CHANNEL_IDS.has(channel?.tvgId)) return true;
+            // 自定义源放进「公告」组的条目：外框/按钮/锁图标与系统公告保持一致，避免同一组里两种卡片
+            const g = channel?.group || channel?.originalGroup;
+            return g === '公告';
         }
 
         function isSystemAnnouncementGroup(group) {
@@ -11768,18 +12234,70 @@ if(success){
         }
 
         // 渲染弹窗里的档列表：每档 名称 + 访问地址(可复制) + 切换/改名/删除
+        // 页面里的「内容前缀」只有两个来源：服务端下发的 contentPrefix（可能为空串＝没设密码），
+        // 以及页面加载时算死的 API_PREFIX。空串必须当成有效值，否则清空密码后还会拼旧前缀。
+        function prefixBase() {
+            return window.__contentPrefixSet ? (window.__contentPrefix || '') : API_PREFIX;
+        }
+
+        // 直接进「设置」时 loadData() 不会跑，__contentPrefix 一直是空的，
+        // 于是地址退回 API_PREFIX（就是后台入口里的管理员密码段）——用户看到
+        // 「访问密码改了，前缀却变成管理员密码」就是这么来的。这里补一个惰性拉取。
+        // /api/system-config 走的是管理员钥匙，与内容前缀无关，用 API_PREFIX 请求总是安全的。
+        var __prefixPromise = null;
+        function ensurePrefix() {
+            if (window.__contentPrefixSet) return Promise.resolve();
+            if (__prefixPromise) return __prefixPromise;
+            __prefixPromise = fetch(API_PREFIX + '/api/system-config', { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    var c = (d && d.data) ? d.data : (d || {});
+                    window.__contentPrefix = c.contentPrefix || '';
+                    window.__contentPrefixSet = true;
+                })
+                .catch(function () {})
+                .then(function () { __prefixPromise = null; });
+            return __prefixPromise;
+        }
+
         function renderProfileList() {
             const box = document.getElementById('profileListBox');
             if (!box) return;
-            const base = window.location.origin + API_PREFIX;
+            if (!window.__contentPrefixSet) {
+                ensurePrefix().then(function () {
+                    const m = document.getElementById('profileModal');
+                    if (m && m.style.display === 'block') renderProfileList();
+                });
+            }
+            const base = window.location.origin + prefixBase();
             box.innerHTML = profileList.map(p => {
                 const isActive = p.id === activeProfile;
                 const isDefault = p.id === 'default';
                 // 默认展示带 .m3u 后缀的别名地址：内容与 /m3u 完全相同，但能被「按后缀校验订阅链接」的 App 接受；
                 // 普通播放器忽略后缀、行为不变。裸 /m3u 仍有效，老用户已配置的地址不受影响。
-                const url = base + '/interface.m3u' + (isDefault ? '' : '?profile=' + p.id);
-                const compatUrl = url + (isDefault ? '?relay=1' : '&relay=1');   // 兼容版（issue #98）
-                const proxyUrl = url + (isDefault ? '?relay=2' : '&relay=2');    // 全代理版：分片也经服务器转发（issue #98）
+                // 用户档（ug-*）不给内部 id 地址，一律用令牌形态；地址与「用户管理」卡片逐字一致
+                const ugId = p.id.indexOf('ug-') === 0 ? p.id.slice(3) : '';
+                const ugUser = ugId && usersConfig && usersConfig.users
+                    ? usersConfig.users.find(u => u.id === ugId) : null;
+                if (ugId && !ugUser) {
+                    // 用户列表还没到 → 拉一次再重画，避免闪一个内部 id 地址
+                    if (!window.__ugLoading) {
+                        window.__ugLoading = true;
+                        loadUsers().then(() => {
+                            window.__ugLoading = false;
+                            const m = document.getElementById('profileModal');
+                            if (m && m.style.display === 'block') renderProfileList();
+                        }).catch(() => { window.__ugLoading = false; });
+                    }
+                }
+                const ugBase = ugUser ? (window.location.origin + '/u/' + ugUser.token) : '';
+                const url = ugBase
+                    ? ugBase + '/interface.m3u'
+                    : (ugId ? base + '/interface.m3u'            // 用户列表未就绪时的临时占位（会被重画覆盖）
+                            : base + '/interface.m3u' + (isDefault ? '' : '?profile=' + p.id));
+                const qs = (isDefault || ugBase || ugId) ? '?' : '&';
+                const compatUrl = url + qs + 'relay=1';   // 兼容版（issue #98）
+                const proxyUrl = url + qs + 'relay=2';    // 全代理版：分片也经服务器转发（issue #98）
                 const slugHtml = isDefault ? '' : ` <span style="color:var(--ui-subtle);font-weight:normal;font-size:12px;">(${escapeHtml(p.id)})</span>`;
                 // 改名按钮紧跟档名右侧（默认档不可改名）
                 const renameBtn = isDefault ? '' :
@@ -11801,19 +12319,39 @@ if(success){
                     </div>` : '';
                 // 右侧竖排：当前档=重置，其它档=切换；非默认档另有删除
                 const left = isActive
-                    ? '<button class="btn btn-sm btn-warning" onclick="closeProfileModal(); resetMyPlaylist();" title="重置本档：重命名 / 隐藏 / 排序 / 频道移动">重置</button>'
+                    ? (ugId
+                        ? '<button class="btn btn-sm btn-warning" onclick="if(confirm(\'这是用户档，重置会清空该用户在「用户管理 → 选组」里勾的分组（等于放他看全量）。确定？\')){closeProfileModal(); resetMyPlaylist();}" title="重置本档：会清空该用户的选组">重置</button>'
+                        : '<button class="btn btn-sm btn-warning" onclick="closeProfileModal(); resetMyPlaylist();" title="重置本档：重命名 / 隐藏 / 排序 / 频道移动">重置</button>')
                     : `<button class="btn btn-sm btn-primary" onclick="switchProfile('${p.id}')">切换</button>`;
                 const del = isDefault ? '' :
                     `<button class="btn btn-sm btn-danger" onclick="deleteProfilePrompt('${p.id}')">删除</button>`;
+                const ugJump = ugId
+                    ? `<button class="btn btn-sm" onclick="closeProfileModal(); document.querySelectorAll('.panel').forEach((x,i)=>x.classList.toggle('active',i===2)); switchSettingsTab(4);" title="该档属于某位用户，去用户管理改选组">去用户管理</button>`
+                    : '';
                 return `<div class="profile-row${isActive ? ' active' : ''}">
                     <div style="flex:1; min-width:0;">
                         <div style="font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">${escapeHtml(p.name)}${slugHtml}${renameBtn}${srcBtn}</div>
                         <div class="profile-url"><code>${escapeHtml(url)}</code><button class="btn btn-sm" onclick="copyToClipboard('${url}', '播放地址')">复制</button><button class="btn btn-sm" onclick="copyToClipboard('${compatUrl}', '兼容版播放地址')" title="播放一直转圈/失败？极空间极影视、部分老电视盒不跟随跳转——用兼容版">兼容版</button><button class="btn btn-sm" onclick="copyToClipboard('${proxyUrl}', '全代理版播放地址')" title="兼容版仍播不了再用它：连视频分片也经服务器转发（占服务器带宽），给极空间极影视这类「清单里的绝对地址取不动」的播放器（issue #98）">全代理版</button></div>
                         ${srcPanel}
                     </div>
-                    <div class="profile-row-actions">${left}${del}</div>
+                    <div class="profile-row-actions">${left}${ugJump}${del}</div>
                 </div>`;
             }).join('');
+            // 用户档是按需生成的：全量用户（groupsMode=all）不会建档，弹窗里就看不到自己。
+            // 这里把这些人单列出来，避免「用户管理里加了人，配置档弹窗里却没有」的困惑。
+            const allUsers = (usersConfig && usersConfig.users) ? usersConfig.users : [];
+            const has = new Set(profileList.map(x => x.id));
+            const plain = allUsers.filter(u => !has.has('ug-' + u.id));
+            if (plain.length) {
+                box.innerHTML += `<div class="profile-row" style="align-items:flex-start;">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:600;">未建档用户（看全量）</div>
+                        <div class="form-hint" style="margin-top:4px;">${plain.map(u =>
+                            `<span style="display:inline-block;margin:2px 8px 2px 0;">${escapeHtml(u.name)}</span>`).join('')}</div>
+                        <div class="form-hint" style="margin-top:4px;">这类用户不需要配置档，本来就看全部频道；想给他单独选组，去 <b>用户管理 → 指定分组</b> 勾一次，系统会自动建档，他就出现在上面。</div>
+                    </div>
+                </div>`;
+            }
         }
 
         // 切换配置档：复用现有三栏编辑器，只重载该档的配置与频道
@@ -11974,15 +12512,28 @@ if(success){
 
         // 顶部内联订阅地址栏（issue #38）：当前档的 m3u 与 EPG 地址，一键复制，免点「编辑」。
         function renderSubscribeBar() {
+            if (!window.__contentPrefixSet) {
+                ensurePrefix().then(function () { try { renderSubscribeBar(); } catch (e) {} });
+            }
             const bar = document.getElementById('subscribeBar');
             if (!bar) return;
-            const base = window.location.origin + API_PREFIX;
-            const q = profileQuery();
+            const base = window.location.origin + prefixBase();
+            // 用户档（ug-<用户id>）一律用该用户的令牌地址，和「用户管理」里发的地址完全一致；
+            // 不再对用户档暴露 ?profile=ug-...（那是内部档 id，家人拿着既看不懂也绕不过鉴权）。
+            const ugId = (activeProfile || '').indexOf('ug-') === 0 ? activeProfile.slice(3) : '';
+            const ugUser = ugId ? ((usersConfig.users || []).find(u => u.id === ugId) || null) : null;
+            // 用户列表还没加载时先拉一次再重画，否则用户档会退回 ?profile=ug-... 那种内部地址
+            if (ugId && !ugUser && !(usersConfig.users || []).length && typeof loadUsers === 'function') {
+                loadUsers().then(() => renderSubscribeBar()).catch(() => {});
+            }
+            // 令牌本身就是凭证，不需要再套内容密码；这样和「用户管理」发的地址逐字一致
+            const ugBase = ugUser && ugUser.token ? (window.location.origin + '/u/' + ugUser.token) : '';
+            const q = ugBase ? '' : profileQuery();
             const playlistPath = '/interface.m3u';
-            const m3u = base + playlistPath + q;
+            const m3u = (ugBase || base) + playlistPath + q;
             const m3uCompat = m3u + (q ? '&relay=1' : '?relay=1');   // 兼容版：清单直出，给不跟随 302 的播放器（issue #98）
             const m3uProxy = m3u + (q ? '&relay=2' : '?relay=2');    // 全代理版：清单 + 分片都经服务器，给兼容版仍播不了的播放器（issue #98）
-            const epg = base + '/playback.xml';
+            const epg = (ugBase || base) + '/playback.xml';
             // 分成「订阅 / 节目单 / 公网」三组，窄了整组换行，不会把某个复制按钮单独甩到下一行
             let html =
                 `<span class="sb-group sb-group-main">`
@@ -11995,11 +12546,18 @@ if(success){
                 + `<span class="sb-sep">节目单 EPG</span>`
                 + `<code class="sb-epg" title="${escapeHtml(epg)}">${escapeHtml(epg)}</code>`
                 + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${epg.replace(/'/g, "\\'")}', 'EPG 地址')">复制</button>`
+                + (ugBase
+                    ? `<button class="sb-copy" onclick="window.open('${(ugBase + '/live/').replace(/'/g, "\\'")}', '_blank')" title="这个用户自己的网页播放器，手机上也能看">网页播放</button>`
+                      + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${(ugBase + '/live/').replace(/'/g, "\\'")}', '网页播放地址')">复制播放页</button>`
+                    : '')
                 + `</span>`;
             // 公网地址（系统配置里的「公网地址」mhost）：给别人用时复制公网版，免得复制出内网 IP 还要手动替换（issue #62）
             const cfgHost = (systemConfig && (systemConfig.host || (systemConfig.data && systemConfig.data.host))) || '';
             if (cfgHost) {
-                const pub = String(cfgHost).replace(/\/+$/, '') + API_PREFIX;
+                const hostBase = String(cfgHost).replace(/\/+$/, '');
+                const pub = ugBase
+                    ? (hostBase + '/u/' + ugUser.token)
+                    : (hostBase + prefixBase());
                 const pubM3u = pub + playlistPath + q;
                 const pubEpg = pub + '/playback.xml';
                 html += `<span class="sb-group">`
@@ -12035,7 +12593,7 @@ if(success){
         function channelStatusDots(channel) {
             // 公告和教程是本地短片，不需要节目单/台标配对提示。
             if (isSystemAnnouncementChannel(channel) || dynamicSportsSource(channel)) return '';
-            const base = window.location.origin + API_PREFIX;
+            const base = window.location.origin + prefixBase();
             const src = channel.logo ? String(channel.logo).replace(/\$\{replace\}/g, base) : '';
             const epgOk = !!channel.epgMatched;
             const epgTip = epgOk ? ('节目单：已匹配' + (channel.epgName ? ' · ' + channel.epgName : '')) : '节目单：未匹配';
@@ -15672,6 +16230,407 @@ if(success){
                 inlinePlayerStatus(inlineForwardReason ? `播放失败：${inlineForwardReason}` : '播放失败，可尝试「新窗口打开」，或复制地址用播放器打开', true);
             });
         });
+
+        // ---------- 设置 → 统计 ----------
+        var _visitLoaded = false;
+
+        function _fd(day) {
+            // '06/Dec/2026' -> '12-06'
+            var m = /^(\d{2})\/([A-Za-z]{3})\/(\d{4})$/.exec(day || "");
+            if (!m) return day || "?";
+            var mi = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].indexOf(m[2]);
+            return (mi >= 0 ? String(mi + 1).padStart(2, "0") : "??") + "-" + m[1];
+        }
+
+        function _shortHome(h) {
+            // IPv6 完整写法在手机上会把后面的列顶出去，只留前两段
+            if (!h) return "?";
+            if (h.indexOf(":") < 0) return h;                  // IPv4 原样
+            var parts = h.split(":");
+            if (parts.length <= 3) return h;
+            // 只留第一段 + 末尾 /64，完整地址在 title 里
+            return parts[0] + ":…" + h.slice(-4);
+        }
+
+        function _realToday() {
+            // visit-today.json 存的其实是「最近一次统计完的那天」（通常为昨天），
+            // 判断「今天还没过完」必须用系统当前日期，不能拿它比。
+            var n = new Date();
+            var M = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+            return String(n.getDate()).padStart(2, "0") + "/" + M[n.getMonth()] + "/" + n.getFullYear();
+        }
+
+        function _fdFull(day) {
+            var m = /^(\d{2})\/([A-Za-z]{3})\/(\d{4})$/.exec(day || "");
+            if (!m) return day || "?";
+            var mi = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].indexOf(m[2]);
+            return m[3] + "-" + (mi >= 0 ? String(mi + 1).padStart(2, "0") : "??") + "-" + m[1];
+        }
+
+        async function loadVisitStats() {
+            var box = document.getElementById("vsChart");
+            if (!box) return;
+            var today = null, hist = [];
+            try {
+                var r1 = await fetch("/visit/visit-today.json", { cache: "no-store" });
+                if (r1.ok) today = await r1.json();
+            } catch (e) {}
+            try {
+                var r2 = await fetch("/visit/visit-history.jsonl", { cache: "no-store" });
+                if (r2.ok) {
+                    var t = await r2.text();
+                    hist = t.trim().split("\n").filter(Boolean).map(function (l) {
+                        try { return JSON.parse(l); } catch (e) { return null; }
+                    }).filter(Boolean);
+                }
+            } catch (e) {}
+
+            if (!today && !hist.length) {
+                box.innerHTML = '<div class="visit-empty">还没有统计数据。主 VPS 每天 00:10 统计前一天，跑完由 visit-daily.sh 送过来。</div>';
+                ["vsToday","vsAvg","vsTotal","vsRate"].forEach(function (id) {
+                    var el = document.getElementById(id); if (el) el.textContent = "–";
+                });
+                document.getElementById("vsClients").innerHTML = "";
+                document.getElementById("vsTop").innerHTML = "";
+                document.getElementById("vsDays").innerHTML = "";
+                return;
+            }
+
+            // 历史按日期升序；今天若有今日文件，用它的实时值覆盖
+            hist.sort(function (a, b) { return (_fdFull(a.day) < _fdFull(b.day)) ? -1 : 1; });
+            if (today) {
+                var hit = hist.filter(function (h) { return h.day === today.day; })[0];
+                if (hit) { hit.devices = today.devices; hit.homes = today.homes; hit.plays = today.plays; }
+                else hist.push({ day: today.day, devices: today.devices, homes: today.homes, plays: today.plays, by_client_devices: today.by_client_devices, home_list: today.home_list || [] });
+                hist.sort(function (a, b) { return (_fdFull(a.day) < _fdFull(b.day)) ? -1 : 1; });
+            }
+
+            // —— 卡片 ——
+            var todayDev = today ? today.devices : (hist.length ? hist[hist.length - 1].devices : 0);
+            var last7 = hist.slice(-7);
+            var avg = last7.length ? last7.reduce(function (s, h) { return s + (h.devices || 0); }, 0) / last7.length : 0;
+            var peak = hist.reduce(function (m, h) { return Math.max(m, h.devices || 0); }, 0);
+            var allHomes = {}, totalHomes = 0;
+            hist.forEach(function (h) {
+                (h.home_list || []).forEach(function (k) { if (!allHomes[k]) { allHomes[k] = 1; totalHomes++; } });
+            });
+            // home_list 没有的老记录兜底：用每天 homes 的最大值估算下限
+            if (!totalHomes) {
+                totalHomes = hist.reduce(function (m, h) { return Math.max(m, h.homes || 0); }, 0);
+            }
+            var rate = peak ? Math.round(todayDev / peak * 100) : 0;
+
+            document.getElementById("vsToday").textContent = todayDev;
+            document.getElementById("vsTodaySub").textContent = today ? _fdFull(today.day) : "最近一天";
+            document.getElementById("vsAvg").textContent = avg.toFixed(1);
+            document.getElementById("vsAvgSub").textContent = last7.length + " 天平均";
+            document.getElementById("vsTotal").textContent = totalHomes;
+            document.getElementById("vsTotalSub").textContent = "去重网络 · " + hist.length + " 天";
+            document.getElementById("vsRate").textContent = rate + "%";
+            document.getElementById("vsRateSub").textContent = "最新天 / 峰值 " + peak + " 台";
+
+            // —— 柱状图（最近 30 天）——
+            var show = hist.slice(-30);
+            var mx = show.reduce(function (m, h) { return Math.max(m, h.devices || 0); }, 1);
+            box.innerHTML = "";
+            show.forEach(function (h) {
+                var d = document.createElement("div");
+                d.className = "bar" + ((h.devices || 0) ? "" : " empty");
+                if (h.day === _realToday()) d.className += " today";
+                var pct = Math.max(2, Math.round((h.devices || 0) / mx * 100));
+                d.style.height = pct + "%";
+                d.title = _fdFull(h.day) + "：" + (h.devices || 0) + " 台 / " + (h.plays || 0) + " 次播放";
+                var v = document.createElement("span"); v.className = "v"; v.textContent = h.devices || 0; d.appendChild(v);
+                var dd = document.createElement("span"); dd.className = "d"; dd.textContent = _fd(h.day); d.appendChild(dd);
+                box.appendChild(d);
+            });
+            var hasToday = show.some(function (h) { return h.day === _realToday(); });
+            document.getElementById("vsChartHint").textContent = "共 " + show.length + " 天，横轴标签为 月-日。"
+                + (hasToday ? "淡色那根是今天，还没过完，数字会继续涨。" : "");
+
+            // —— 客户端分布 ——
+            var cl = (today && today.by_client_devices) || (hist.length ? (hist[hist.length - 1].by_client_devices || {}) : {});
+            var clArr = Object.keys(cl).map(function (k) { return [k, cl[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+            var clMax = clArr.length ? clArr[0][1] : 1;
+            var cbox = document.getElementById("vsClients");
+            if (!clArr.length) { cbox.innerHTML = '<div class="visit-empty">暂无</div>'; }
+            else {
+                cbox.innerHTML = clArr.map(function (kv) {
+                    return '<div class="row"><div class="nm">' + kv[0] + '</div>'
+                         + '<div class="track"><div class="fill" style="width:' + Math.round(kv[1] / clMax * 100) + '%"></div></div>'
+                         + '<div class="num">' + kv[1] + ' 台</div></div>';
+                }).join("");
+            }
+
+            // —— Top 网络 ——
+            var top = (today && today.top_homes) || [];
+            var tbox = document.getElementById("vsTop");
+            if (!top.length) { tbox.innerHTML = '<div class="visit-empty">暂无（只有当日统计带明细）</div>'; }
+            else {
+                tbox.innerHTML = '<table class="tbl-min"><thead><tr><th>网络</th><th>客户端</th><th class="num">播放请求</th></tr></thead><tbody>'
+                    + top.map(function (t) {
+                        return '<tr><td class="mono" data-l="网络" title="' + t.home + '">' + _shortHome(t.home)
+                             + '</td><td data-l="客户端">' + (t.client || "?")
+                             + '</td><td class="num" data-l="播放请求">' + t.plays + '</td></tr>';
+                    }).join("") + '</tbody></table>';
+            }
+
+            // —— 每日明细 ——
+            var dbox = document.getElementById("vsDays");
+            var rev = hist.slice().reverse().slice(0, 30);
+            dbox.innerHTML = '<table class="tbl-min"><thead><tr><th>日期</th><th class="num">设备</th><th class="num">网络</th><th class="num">播放请求</th></tr></thead><tbody>'
+                + rev.map(function (h) {
+                    return '<tr><td data-l="日期">' + _fdFull(h.day) + '</td><td class="num" data-l="设备">' + (h.devices || 0)
+                         + '</td><td class="num" data-l="网络">' + (h.homes || 0) + '</td><td class="num" data-l="播放请求">' + (h.plays || 0) + '</td></tr>';
+                }).join("") + '</tbody></table>';
+        }
+
+        // ===== 监控面板：上海小鸡 /alert（经主 VPS nginx /monitor/alert 反代）=====
+        var _monLoaded = false;
+        var MON_LABELS = {
+            time: "当前时间", login: "登录态", flag: "静音标记",
+            last_run: "最近运行", board: "榜单缓存", search: "搜索缓存",
+            fail_streak: "连续失败", selfcheck: "自检时间",
+            popular: "热门组", probe: "抽测", STATUS: "判定", action: "动作",
+            visit: "统计日", devices: "设备", plays: "播放次数", client: "客户端",
+            last_alert: "最近告警", delivered: "送达",
+            playlist: "播放列表", hongguo: "榜单时间", vid: "签名命中", next: "下次运行",
+            alert_dy: "最近告警", alert_hg: "最近告警",
+            orphan: "残留条目", p3: "更新任务", refresh: "补签任务"
+        };
+        var MON_TITLES = { time: "抖音 · 总览", selfcheck: "抖音 · 自检", visit: "访问统计",
+            last_alert: "告警", playlist: "抖音 · 播放列表", hongguo: "红果 · 总览",
+            vid: "抖音 · 签名命中率", next: "定时任务",
+            alert_dy: "抖音 · 告警", alert_hg: "红果 · 告警" };
+
+        function _monEsc(s) {
+            return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+            });
+        }
+
+        // /alert 是给人看的等宽文本：键在行首、值靠空格对齐、续行缩进或以 "- " 开头
+        function _monBlocks(txt) {
+            return txt.split(/\n\s*\n/).map(function (b) {
+                var rows = [];
+                b.split("\n").forEach(function (line) {
+                    var t = line.replace(/^last alert/, "last_alert").trim();
+                    if (!t) return;
+                    if (/^[-•*]\s/.test(t) && rows.length) {
+                        rows[rows.length - 1][1] += " " + t.replace(/^[-•*]\s*/, "");
+                        return;
+                    }
+                    // delivered=True  smtp sent → delivered | True  smtp sent
+                    var eq = /^([A-Za-z_]+)=(\S+)(?:\s+([\s\S]*))?$/.exec(t);
+                    if (eq) { rows.push([eq[1], eq[3] ? eq[2] + "  " + eq[3] : eq[2]]); return; }
+                    var m = /^(\S+)\s+([\s\S]*)$/.exec(t);
+                    if (m) rows.push([m[1], m[2]]);
+                    else if (rows.length) rows[rows.length - 1][1] += " " + t;
+                    else rows.push(["—", t]);
+                });
+                return rows;
+            }).filter(function (r) {
+                // 「访问统计」在设置→统计里已经有了，这里的监控页不再重复展示
+                // hongguo already has its own card section above, skip it here
+                return r.length && r[0][0] !== "visit" && r[0][0] !== "visits";
+            });
+        }
+
+        // Hongguo has a different shape than Douyin (no vid, expiry != broken),
+        // so it gets its own renderer instead of reusing the Douyin regexes.
+        function renderHongguo(txt) {
+            var part = "";
+            var pm = /(^|\n)hongguo\s+([^\n]*)((?:\n[ \t]+[^\n]*)*)/.exec(txt);
+            if (pm) part = pm[2] + pm[3];
+
+            function set(id, val, cls, sub) {
+                var el = document.getElementById(id);
+                if (el) { el.textContent = val; el.className = "mon-n" + (cls || ""); }
+                if (sub !== null && sub !== undefined) {
+                    var s2 = document.getElementById(id + "Sub");
+                    if (s2) s2.textContent = sub;
+                }
+            }
+
+            if (!part) {
+                set("hgStatus", "\u2013", "", "\u6ca1\u6709 hongguo \u6bb5");
+                ["hgAge", "hgTotal", "hgProbe", "hgExpire"].forEach(function (id) { set(id, "\u2013", "", null); });
+                document.getElementById("hgChips").innerHTML = "";
+                return;
+            }
+
+            var mSt = /STATUS\s+([A-Z]+)/.exec(part);
+            var st = mSt ? mSt[1] : "?";
+            var remind = /OK\uff08\u6709\u63d0\u9192\uff09/.test(part);
+            set("hgStatus", st + (remind ? " \u26a0" : ""),
+                st === "PROBLEM" ? " mon-bad" : (st === "OK" ? " mon-ok" : ""),
+                remind ? "\u6709\u63d0\u9192\uff0c\u672a\u544a\u8b66" : "STATUS");
+
+            var mAge = /\u5df2\s+(\d+)\s*\u5206\u949f/.exec(part);
+            var age = mAge ? parseInt(mAge[1], 10) : -1;
+            set("hgAge", age >= 0 ? age + " \u5206\u949f" : "\u2013",
+                age >= 90 ? " mon-bad" : (age >= 60 ? " mon-ok" : ""),
+                age >= 90 ? "\u8d85\u8fc7\u9608\u503c 90" : "cron \u6bcf 30 \u5206\u949f");
+
+            var chips = [], total = 0;
+            part.split("\n").forEach(function (line) {
+                var m = /^\s+(\u7ea2\u679c-\S+)\s+(\d+)\s*$/.exec(line);
+                if (m) { chips.push([m[1], m[2]]); total += parseInt(m[2], 10); }
+            });
+            set("hgTotal", total || "\u2013", "", "\u70ed\u679c\u699c + \u81fb\u679c\u699c");
+
+            var mP = /probe\s+(\d+\/\d+)/.exec(part);
+            var pok = mP ? mP[1] : "\u2013";
+            var pfull = mP && mP[1].split("/")[0] === mP[1].split("/")[1];
+            set("hgProbe", pok, mP ? (pfull ? " mon-ok" : " mon-bad") : "", "probe");
+
+            var mEx = /\u6700\u8fd1\s+(-?\d+)\s*\u5206\u949f\u5230\u671f(?:\s*\u00b7\s*(\d+)\s*\u6761\u5df2\u8fc7\u671f)?/.exec(part);
+            if (mEx) {
+                var left = parseInt(mEx[1], 10), dead = mEx[2] ? parseInt(mEx[2], 10) : 0;
+                set("hgExpire", left <= 0 ? "\u5df2\u8fc7\u671f" : left + " \u5206\u949f",
+                    left <= 0 ? "" : (left < 15 ? " mon-ok" : ""),
+                    dead ? dead + " \u6761\u5df2\u8fc7\u671f\uff0c\u73b0\u7b7e\u515c\u5e95" : "\u73b0\u7b7e\u515c\u5e95");
+            } else {
+                set("hgExpire", "\u2013", "", "\u73b0\u7b7e\u515c\u5e95");
+            }
+
+            document.getElementById("hgChips").innerHTML = chips.map(function (it) {
+                var bad = parseInt(it[1], 10) < 20 ? " mon-chip-bad" : "";
+                return '<span class="mon-chip' + bad + '"><span>' + _monEsc(it[0])
+                     + '</span><b>' + _monEsc(it[1]) + '</b></span>';
+            }).join("");
+        }
+
+        async function loadMonitor() {
+            var stamp = document.getElementById("monStamp");
+            if (!stamp) return;
+            var hgStamp = document.getElementById("hgStamp");
+            stamp.textContent = "正在读取…";
+            if (hgStamp) hgStamp.textContent = "正在读取…";
+            var txt = "";
+            try {
+                var r = await fetch("/monitor/alert?t=" + Date.now(), { cache: "no-store" });
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                txt = await r.text();
+                // 兜底：若 nginx 没把 /monitor/alert 转到小鸡，命中的是 iptv 自己的 m3u 兜底
+                if (/^#EXTM3U/.test(txt.trim())) {
+                    throw new Error("/monitor/alert 返回的是播放列表，nginx 未反代到 8.133.174.172/alert");
+                }
+            } catch (e) {
+                stamp.textContent = "取不到";
+                if (hgStamp) hgStamp.textContent = "取不到";
+                ["monStatus", "monRun", "monAge", "monProbe",
+                 "hgStatus", "hgAge", "hgTotal", "hgProbe", "hgExpire"].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) { el.textContent = "–"; el.className = "mon-n"; }
+                });
+                document.getElementById("monStatusSub").textContent = "取不到";
+                document.getElementById("hgStatusSub").textContent = "取不到";
+                document.getElementById("monBlocks").innerHTML =
+                    '<div class="visit-empty">连不上监控源（' + _monEsc(e.message) + '）。'
+                    + '链路是 主 VPS nginx → 8.133.174.172/alert，小鸡停机或 dyproxy 卡死时就长这样；'
+                    + '按阿里云手册 §5.2b 的顺序处置。</div>';
+                document.getElementById("monRaw").textContent = "—";
+                return;
+            }
+
+            document.getElementById("monRaw").textContent = txt;
+
+            var mS = /STATUS\s+([A-Z]+)/.exec(txt);
+            var status = mS ? mS[1] : "?";
+            var sEl = document.getElementById("monStatus");
+            sEl.textContent = status;
+            sEl.className = "mon-n" + (status === "OK" ? " mon-ok" : (status === "PROBLEM" ? " mon-bad" : ""));
+            var reason = /STATUS\s+[A-Z]+\s*\n\s*(-[^\n]+)/.exec(txt);
+            document.getElementById("monStatusSub").textContent = reason ? reason[1].trim().replace(/^[-•*]\s*/, "").slice(0, 42) : "STATUS";
+
+            var mRun = /last_run\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(txt);
+            document.getElementById("monRun").textContent = mRun ? mRun[1].slice(5) : "–";
+            var mTotal = /total=(\d+)/.exec(txt);
+            document.getElementById("monRunSub").textContent = mTotal ? "本轮 " + mTotal[1] + " 条" : "last_run";
+
+            var oldest = 0;
+            txt.replace(/oldest\s+(\d+)\s*min/g, function (_a, n) {
+                oldest = Math.max(oldest, parseInt(n, 10) || 0); return _a;
+            });
+            // 有 vid 的条目在播放时现换地址，签名年龄不再等于可播性 —— 96% 带 vid 时
+            // 「最旧 179 分钟」是正常状态，标红只会让人以为坏了。
+            var _vidM = /vid\s+(\d+)\/(\d+)\s*命中（(\d+)%）/.exec(txt);
+            var _vidPct = _vidM ? parseInt(_vidM[3], 10) : -1;
+            var aEl = document.getElementById("monAge");
+            aEl.textContent = oldest ? oldest + " 分钟" : "–";
+            aEl.className = "mon-n" + ((oldest > 150 && _vidPct < 80) ? " mon-bad"
+                                        : (oldest > 100 ? " mon-ok" : ""));
+            document.getElementById("monAgeSub").textContent =
+                oldest > 150 ? (_vidPct >= 80 ? "有 vid 可现换，不算故障" : "已过签名期")
+                             : "签名约 2 小时过期";
+
+            var mP = /probe\s+(\d+\/\d+)/.exec(txt);
+            document.getElementById("monProbe").textContent = mP ? mP[1] : "–";
+            document.getElementById("monProbeSub").textContent = "probe";
+
+            // 签名命中率：S1 之后地址靠 vid 现换，这个比例比「地址多旧」更能说明问题
+            var mV = /vid\s+(\d+)\/(\d+)\s*命中（(\d+)%）/.exec(txt);
+            var vEl = document.getElementById("monVid");
+            if (mV) {
+                var pct = parseInt(mV[3], 10);
+                vEl.textContent = pct + "%";
+                vEl.className = "mon-n" + (pct >= 80 ? " mon-ok" : " mon-bad");
+                document.getElementById("monVidSub").textContent = mV[1] + "/" + mV[2] + " 条带 vid";
+            } else {
+                vEl.textContent = "–";
+                vEl.className = "mon-n";
+                document.getElementById("monVidSub").textContent = "vid 覆盖率";
+            }
+
+            var boxes = _monBlocks(txt).map(function (rows) {
+                var title = MON_TITLES[rows[0][0]] || "其他";
+                var trs = rows.map(function (kv) {
+                    var gloss = MON_LABELS[kv[0]];
+                    var cls = "mon-v";
+                    if (kv[0] === "STATUS") cls += /PROBLEM/.test(kv[1]) ? " mon-bad" : (/OK/.test(kv[1]) ? " mon-ok" : "");
+                    return '<tr><td class="mon-k">' + _monEsc(kv[0])
+                         + (gloss ? '<span class="mon-gloss">' + gloss + '</span>' : '') + '</td>'
+                         + '<td class="' + cls + '">' + _monEsc(kv[1]) + '</td></tr>';
+                }).join("");
+                return '<div class="mon-sec"><div class="mon-sec-h">' + title + '</div>'
+                     + '<table class="tbl-min"><tbody>' + trs + '</tbody></table></div>';
+            }).join("");
+            document.getElementById("monBlocks").innerHTML = boxes || '<div class="visit-empty">返回是空的。</div>';
+
+            // 抖音八个组各多少条：从 playlist 段里挑「组名 → 条数」的行摊成一排 chip
+            var chips = [];
+            _monBlocks(txt).forEach(function (rows) {
+                if (!rows.length || rows[0][0] !== "playlist") return;
+                rows.slice(1).forEach(function (kv) {
+                    var c = (kv[1] || "").trim();
+                    if (/^\d+$/.test(c)) chips.push([kv[0], c]);
+                });
+            });
+            document.getElementById("monChips").innerHTML = chips.map(function (it) {
+                var bad = parseInt(it[1], 10) < 20 ? " mon-chip-bad" : "";
+                return '<span class="mon-chip' + bad + '"><span>' + _monEsc(it[0])
+                     + '</span><b>' + _monEsc(it[1]) + '</b></span>';
+            }).join("");
+
+            renderHongguo(txt);
+
+            stamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+            if (hgStamp) hgStamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        }
+
+        // 切到统计 / 监控页时才拉数据（避免每次进后台都多几个请求）
+        (function () {
+            if (window.__monHooked) return;
+            window.__monHooked = true;
+            var old = window.switchSettingsTab;
+            window.switchSettingsTab = function (index) {
+                old(index);
+                if (index === 8) { _visitLoaded = true; loadVisitStats(); }
+                if (index === 9) { _monLoaded = true; loadMonitor(); }
+
+            };
+        })();
 
         // 页面加载时初始化
         window.onload = loadData;

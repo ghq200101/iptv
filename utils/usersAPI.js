@@ -3,6 +3,7 @@
 
 import { pass } from "../config.js"
 import { userManager } from "./userManager.js"
+import { syncUserProfile, dropUserProfile } from "./userGroupProfiles.js"
 
 export function getUsersAPI() {
   try {
@@ -14,17 +15,31 @@ export function getUsersAPI() {
 }
 
 export function addUserAPI(payload = {}) {
-  return userManager.addUser(payload)
+  const r = userManager.addUser(payload)
+  // 新增时如果就是「指定分组」，立刻把自动档建出来并写好删除清单
+  if (r && r.success && r.user && r.user.groupsMode === 'allow') {
+    try { syncUserProfile(r.user) } catch (e) {}
+  }
+  return r
 }
 
 export function updateUserAPI(id, fields = {}) {
   if (!id) return { success: false, message: '缺少用户 id' }
-  return userManager.updateUser(id, fields)
+  const r = userManager.updateUser(id, fields)
+  if (r && r.success && (fields.groups !== undefined || fields.groupsMode !== undefined)) {
+    try {
+      const u = ((r.data || {}).users || []).find(x => x.id === id)
+      if (u && u.groupsMode === 'allow') syncUserProfile(u)
+    } catch (e) {}
+  }
+  return r
 }
 
 export function removeUserAPI(id) {
   if (!id) return { success: false, message: '缺少用户 id' }
-  return userManager.removeUser(id)
+  const r = userManager.removeUser(id)
+  if (r && r.success) { try { dropUserProfile(id) } catch (e) {} }
+  return r
 }
 
 export function regenUserTokenAPI(id) {

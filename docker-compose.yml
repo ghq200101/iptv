@@ -14,6 +14,7 @@ services:
       - mhost=https://iptv.czghq.com            # 可选：外部访问地址
       - mrateType=3                             # 画质：2=标清(480p)，3=高清(720p)，4=蓝光(1080p,需VIP)
       - mpass=                                  # 可选：访问密码（设置后访问: http://ip:port/密码/...）
+      # - madminpass=                            # 可选：管理员密码（只开后台与 /api，不参与内容前缀）；留空则回退用 mpass
       - menableHDR=true                         # 可选：是否开启HDR
       - menableH265=true                        # 可选：是否开启H265原画（可能有兼容性问题）
       - mupdateInterval=6                       # 可选：节目信息更新间隔（小时）
@@ -28,6 +29,25 @@ services:
       - mdataDir=/iptv/data                      # 配置/数据持久化目录（对应下方挂载的卷）
     volumes:
       - "./data:/iptv/data"
+      # 公告短片与 announcement.js 改成宿主机可维护，容器重建不丢
+      - "./assets:/iptv/assets"
+      # 中文点阵字体，公告短片生成用（Alpine 基础镜像不带 CJK）
+      - "./fonts:/usr/share/fonts/wqy-zenhei:ro"
+      - "./utils/announcement.js:/iptv/utils/announcement.js:ro"
+      # 保留 EXTINF 时长：抖音这类有结尾的片子播完才会自动切下一个
+      - "./utils/externalSources.js:/iptv/utils/externalSources.js:ro"
+      - "./utils/updateData.js:/iptv/utils/updateData.js:ro"
+      - "./utils/playlistConfig.js:/iptv/utils/playlistConfig.js:ro"
+      - "./scripts/generate-announcement-video.mjs:/iptv/scripts/generate-announcement-video.mjs:ro"
+      - "./web/admin.html:/iptv/web/admin.html:ro"
+      - "./app.js:/iptv/app.js:ro"
+      # 管理员密码 passAdmin 落在 config.js，必须一起挂出来，否则改宿主机文件不生效
+      - "./config.js:/iptv/config.js:ro"
+      - "./utils/systemConfigAPI.js:/iptv/utils/systemConfigAPI.js:ro"
+      # 一人选组：用户档自动维护模块
+      - "./utils/userGroupProfiles.js:/iptv/utils/userGroupProfiles.js:ro"
+      - "./utils/userManager.js:/iptv/utils/userManager.js:ro"
+      - "./utils/usersAPI.js:/iptv/utils/usersAPI.js:ro"
     logging:
       # 日志封顶，避免长期运行把磁盘写满
       driver: json-file

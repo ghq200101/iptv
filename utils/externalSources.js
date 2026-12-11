@@ -70,6 +70,11 @@ function parseM3uContent(content) {
     // 源自带的回看模板 / 天数：不收下就只能继承订阅头的咪咕模板，回看静默失效（issue #190）
     const catchup = resolveCatchup(headerCatchup, line)
 
+    // #EXTINF:<秒> 是该片子的时长，-1 表示直播/未知。
+    // 抖音这类有结尾的视频靠它，播放器才知道播完要自动切下一个频道。
+    const durRaw = /^#EXTINF:(-?\d+)/.exec(line)
+    const duration = durRaw ? Number(durRaw[1]) : -1
+
     // 下一个非注释行是 URL；沿途的 #EXTVLCOPT 收进 opts（防盗链源靠它才播得动）
     const { opts, urlIndex } = collectOptsUntilUrl(lines, i)
     const url = urlIndex === -1 ? '' : lines[urlIndex]
@@ -83,6 +88,7 @@ function parseM3uContent(content) {
         ...(opts.length ? { opts } : {}),
         ...((radio ?? hasAudioSuffix(url)) ? { radio: true } : {}),
         ...(topFirst ? { topFirst: true } : {}),
+        ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}),
         ...catchup
       })
     }
@@ -1275,6 +1281,8 @@ class ExternalSourceManager {
             sourceId: source.id ? `ext:${source.id}` : undefined,  // 源归属（issue #29/#68）
             ...(builtInSubscription ? { builtInSubscription: true } : {}),
             ...(opts && opts.length ? { opts } : {}),
+            // 时长透传：抖音这类有结尾的片子要靠它让播放器播完自动切下一个
+            ...(Number(ch.duration) > 0 ? { duration: Number(ch.duration) } : {}),
             ...customPlaybackFields(source, ch.name, ch.url, ch.topFirst),
             ...sanitizeCatchup(ch)   // 源自带的回看声明（issue #190）；没有就不带，照旧继承订阅头
           })
