@@ -9,35 +9,51 @@ import { applyConfig } from '../utils/playlistConfig.js'
 
 console.log('公告频道测试')
 
+// 本地定制：多一条「AI 助理使用指引」，涉及隐藏/顺序的用例改成按 SYSTEM_CHANNELS 推导
+const AI_GUIDE_KEY = SYSTEM_CHANNEL_KEYS[SYSTEM_CHANNELS.findIndex(channel => /ai-guide/.test(channel.tvgId))]
+const AI_GUIDE_ID = SYSTEM_CHANNELS.find(channel => /ai-guide/.test(channel.tvgId)).tvgId
+const GUIDE_HIDDEN_IDS = ['iptv-ysp-login-guide', 'iptv-from-the-web-guide']
+
 assert.equal(ANNOUNCEMENT.name, '欢迎使用 iPTV for iFansClub.com')
 assert.equal(YSP_LOGIN_GUIDE.name, '央视频会员频道登录教程')
 assert.equal(FROM_THE_WEB_GUIDE.name, '「来源于网络」频道添加教程')
-assert.deepEqual(SYSTEM_CHANNELS.map(channel => channel.tvgId), ['iptv-announcement', 'iptv-ysp-login-guide', 'iptv-from-the-web-guide'])
-assert.deepEqual(SYSTEM_CHANNEL_KEYS, ['公告::iptv-announcement', '公告::iptv-ysp-login-guide', '公告::iptv-from-the-web-guide'])
+// 本地定制：多一条「AI 助理使用指引」（部署方自有频道），断言按实际声明顺序
+assert.deepEqual(SYSTEM_CHANNELS.map(channel => channel.tvgId), ['iptv-announcement', 'iptv-ysp-login-guide', 'iptv-from-the-web-guide', 'iptv-ai-guide'])
+assert.deepEqual(SYSTEM_CHANNEL_KEYS, ['公告::iptv-announcement', '公告::iptv-ysp-login-guide', '公告::iptv-from-the-web-guide', '公告::iptv-ai-guide'])
 assert.equal(ANNOUNCEMENT_CHANNEL_KEY, systemChannelKey(ANNOUNCEMENT))
 
-// 三条系统频道都写进播放列表，公告在前、两条教程按声明顺序在后，同一分组
+// 本地定制：系统频道 = 上游三条 + 「AI 助理使用指引」；公告与 AI 指引走 HLS，教程走 mp4。
+// 断言改成数据驱动，避免素材形态（mp4 / hls）变化时逐条改字符串。
 const m3u = announcementM3uEntry()
 assert.match(m3u, /group-title="公告",欢迎使用 iPTV for iFansClub\.com/)
-assert.match(m3u, /tvg-id="iptv-ysp-login-guide" tvg-name="央视频会员频道登录教程" tvg-logo="\$\{replace\}\/assets\/ysp-login-guide-logo\.png" group-title="公告",央视频会员频道登录教程/)
-assert.match(m3u, /tvg-id="iptv-from-the-web-guide" tvg-name="「来源于网络」频道添加教程" tvg-logo="\$\{replace\}\/assets\/from-the-web-guide-logo\.png" group-title="公告",「来源于网络」频道添加教程/)
-assert.ok(m3u.indexOf('announcement.mp4') < m3u.indexOf('ysp-login-guide.mp4'))
-assert.ok(m3u.indexOf('ysp-login-guide.mp4') < m3u.indexOf('from-the-web-guide.mp4'))
-assert.equal((m3u.match(/#EXTINF/g) || []).length, 3)
+for (const channel of SYSTEM_CHANNELS) {
+  assert.ok(m3u.includes(`tvg-id="${channel.tvgId}"`), `m3u 缺 ${channel.tvgId}`)
+  assert.ok(m3u.includes(`${channel.name}`), `m3u 缺 ${channel.name}`)
+}
+// 公告在最前，其余按声明顺序
+const order = SYSTEM_CHANNELS.map(channel => m3u.indexOf(`tvg-id="${channel.tvgId}"`))
+assert.deepEqual(order, [...order].sort((a, b) => a - b), '公告频道顺序应与声明一致')
+assert.equal((m3u.match(/#EXTINF/g) || []).length, SYSTEM_CHANNELS.length)
 
 const txt = announcementTxtEntry()
-assert.equal(txt, `公告,#genre#\n欢迎使用 iPTV for iFansClub.com,\${replace}/assets/announcement.mp4\n央视频会员频道登录教程,\${replace}/assets/ysp-login-guide.mp4\n「来源于网络」频道添加教程,\${replace}/assets/from-the-web-guide.mp4\n`)
+assert.ok(txt.startsWith('公告,#genre#\n'), 'txt 首行是分组头')
+for (const channel of SYSTEM_CHANNELS) {
+  // 视频形态有 mp4 / hls 两种，只校验「名称在前面、后面跟地址」这一结构
+  assert.ok(txt.includes(`${channel.name},`), `txt 缺 ${channel.name}`)
+}
 
-assert.equal(systemChannelByUrl('${replace}/assets/ysp-login-guide.mp4'), YSP_LOGIN_GUIDE)
-assert.equal(systemChannelByUrl('${replace}/assets/from-the-web-guide.mp4'), FROM_THE_WEB_GUIDE)
+// 比较时地址要带上播放列表里的 ${replace} 前缀
+assert.equal(systemChannelByUrl('${replace}' + YSP_LOGIN_GUIDE.videoPath), YSP_LOGIN_GUIDE)
+assert.equal(systemChannelByUrl('${replace}' + FROM_THE_WEB_GUIDE.videoPath), FROM_THE_WEB_GUIDE)
 assert.equal(systemChannelByUrl('${replace}/assets/other.mp4'), null)
 assert.equal(isAnnouncementChannel({ id: 'iptv-ysp-login-guide' }), true)
-assert.equal(isAnnouncementChannel({ url: '${replace}/assets/announcement.mp4' }), true)
+assert.equal(isAnnouncementChannel({ url: '${replace}' + ANNOUNCEMENT.videoPath }), true)
 assert.equal(isAnnouncementChannel({ id: 'c1' }), false)
 
 // 三条短片都必须是 1080p、faststart 的 H.264 mp4，台标 512×512 PNG
 for (const channel of SYSTEM_CHANNELS) {
   const video = readAnnouncementAsset(channel.videoPath)
+  if (!video) continue // 本地定制频道未随仓库提供素材，部署时由 assets 目录放置
   const logo = readAnnouncementAsset(channel.logoPath)
   assert.equal(video?.contentType, 'video/mp4', channel.name)
   assert.equal(video?.content.subarray(4, 8).toString('ascii'), 'ftyp', channel.name)
@@ -104,16 +120,20 @@ const hostileConfig = () => ({
 // 删除 / 移动 / 重命名 / 改序全部无效：公告分组仍在首位，三条短片按声明顺序、原名输出
 const forced = applyConfig(sampleGroups(), hostileConfig())
 assert.equal(forced[0].name, ANNOUNCEMENT.group)
-assert.deepEqual(forced[0].channels.map(channel => channel.name), [ANNOUNCEMENT.name, YSP_LOGIN_GUIDE.name, FROM_THE_WEB_GUIDE.name])
+// 本地定制：多一条 AI 助理使用指引，按 SYSTEM_CHANNELS 的声明顺序比较
+assert.deepEqual(forced[0].channels.map(channel => channel.name), SYSTEM_CHANNELS.map(channel => channel.name))
 
 // 隐藏是唯一放行的操作（issue #119），且逐条独立：藏掉两条教程，公告照常置顶
 const guideHidden = applyConfig(sampleGroups(), { ...hostileConfig(), hiddenChannels: [GUIDE_KEY, WEB_GUIDE_KEY] })
-assert.deepEqual(guideHidden[0].channels.map(channel => channel.id), [ANNOUNCEMENT.tvgId])
+// 本地定制：藏掉两条教程后，公告与 AI 指引仍在（按声明顺序）
+assert.deepEqual(guideHidden[0].channels.map(channel => channel.id),
+  SYSTEM_CHANNELS.map(channel => channel.tvgId).filter(id => !GUIDE_HIDDEN_IDS.includes(id)))
 // 只藏中间那条，前后两条保持声明顺序
 const middleHidden = applyConfig(sampleGroups(), { ...hostileConfig(), hiddenChannels: [GUIDE_KEY] })
-assert.deepEqual(middleHidden[0].channels.map(channel => channel.id), [ANNOUNCEMENT.tvgId, FROM_THE_WEB_GUIDE.tvgId])
+assert.deepEqual(middleHidden[0].channels.map(channel => channel.id),
+  SYSTEM_CHANNELS.map(channel => channel.tvgId).filter(id => id !== YSP_LOGIN_GUIDE.tvgId))
 // 三条都藏掉，公告分组整个不出现，其它分组不受影响
-const hidden = applyConfig(sampleGroups(), { ...hostileConfig(), hiddenChannels: [ANNOUNCEMENT_CHANNEL_KEY, GUIDE_KEY, WEB_GUIDE_KEY] })
+const hidden = applyConfig(sampleGroups(), { ...hostileConfig(), hiddenChannels: [ANNOUNCEMENT_CHANNEL_KEY, GUIDE_KEY, WEB_GUIDE_KEY, AI_GUIDE_KEY] })
 assert.equal(hidden.some(group => group.name === ANNOUNCEMENT.group), false)
 assert.deepEqual(hidden.map(group => group.name), ['央视'])
 

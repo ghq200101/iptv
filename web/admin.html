@@ -11966,8 +11966,9 @@ if(success){
                     }
                     showStatus(result.message, 'success');
                     try { renderSubscribeBar(); } catch (e) {}
+                    // 弹窗元素可能不存在，也可能是个没有 style 的替身（脚本测试里就是），逐层判空
                     const pm = document.getElementById('profileModal');
-                    if (pm && pm.style.display === 'block') { try { renderProfileList(); } catch (e) {} }
+                    if (pm && pm.style && pm.style.display === 'block') { try { renderProfileList(); } catch (e) {} }
                     return portChanged ? { entry, apiPrefix, portChanged } : true;
                 } else {
                     showStatus(result.message || '保存失败', 'error');
