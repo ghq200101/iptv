@@ -26,6 +26,7 @@ import { listModules, getModule, sourceIdOf, resolverFor, validateModule, proxyM
 import { domainSuffix, hostCoveredBy } from '../utils/outboundProxy.js'
 import { secretHint } from '../utils/secretHint.js'
 import { proxyHostsOf } from '../extractors/overseas/index.js'
+import { buildChannels as yspChannels } from '../extractors/yangshipin/channels.js'
 import { clearUrlCache, channel as playbackChannel } from '../utils/appUtils.js'
 import { qualityFrom } from '../utils/qualityOverride.js'
 import {
@@ -368,6 +369,10 @@ check('relay 全代理兼容声明只接受布尔值', () => {
   assert.throws(() => validateModule({ ...base, relayProxyCompatible: 'yes' }), /必须是布尔值/)
   validateModule({ ...base, relayProxyCompatible: true })
   validateModule({ ...base, relayProxyCompatible: false })
+  assert.throws(() => validateModule({ ...base, compatRelay: 1 }), /compatRelay 必须是布尔值/)
+  validateModule({ ...base, compatRelay: true })
+  assert.throws(() => validateModule({ ...base, compatProxy: 'yes' }), /compatProxy 必须是布尔值/)
+  validateModule({ ...base, compatProxy: true })
 })
 
 check('市县台声明（county）：只接受布尔值，声明了就得默认关、不带分类', () => {
@@ -1033,12 +1038,29 @@ try {
     assert.equal(flvDefault.getState().modules.find(m => m.id === 'douyin-live').mediaForwarding.kind, 'all', '抖音默认 FLV 由本机转发')
   })
 
+  check('★ 央视频「占上行」按投屏设置数：会员频道总算，投屏台随设置，「不用投屏」时超高清三台不算', () => {
+    const ok = { status: 'ok', lastSuccessAt: Date.now(), consecutiveFailures: 0 }
+    const forwardingFor = uhdSource => newManager(undefined, {
+      enabled: true,
+      modules: { yangshipin: { enabled: true, ...(uhdSource ? { config: { uhdSource } } : {}) } },
+      masterSwitchRetired: true,
+    }, { modules: { yangshipin: { groups: [{ name: '央视频', dataList: yspChannels() }], health: ok } } })
+      .getState().modules.find(m => m.id === 'yangshipin').mediaForwarding
+    // 73 台 = 63 个公开 + 10 个会员
+    assert.deepEqual(forwardingFor(undefined), { kind: 'some', forwarded: 13, total: 73 }, '默认：超高清三台 + 会员十台')
+    assert.deepEqual(forwardingFor('cast'), { kind: 'some', forwarded: 13, total: 73 })
+    assert.deepEqual(forwardingFor('all'), { kind: 'some', forwarded: 36, total: 73 }, '26 台投屏 + 会员十台')
+    assert.deepEqual(forwardingFor('main'), { kind: 'some', forwarded: 10, total: 73 }, '不用投屏：只剩会员十台')
+  })
+
   check('★ 要登录的模块都声明凭证失效怎么办，并能让后台提醒中心知道（ADD-CHANNELS.md「登录凭证」）', () => {
     // 凭证一定会过期：能降级就降级接着播，播不了的频道照留，两种都必须让后台提醒中心知道。
     // 新加的模块只要有 secret 字段或浏览器登录，就会被这里拦下来要求补齐。
-    const needsLogin = m => (m.configSchema || []).some(field => field.secret) || typeof m.browserLoginFlow?.start === 'function'
+    // YouTube 的账号 Cookie 单独存文件、不在 configSchema 里，前两条认不出来，靠它自己声明的 credentialCheck 进名单
+    const needsLogin = m => (m.configSchema || []).some(field => field.secret) || typeof m.browserLoginFlow?.start === 'function' || Boolean(m.credentialCheck)
     const loginModules = listModules().filter(needsLogin)
-    assert.ok(loginModules.length >= 6, '至少凤凰、四川、咪咕、B 站、央视频、北京')
+    assert.ok(loginModules.length >= 7, '至少凤凰、四川、咪咕、B 站、央视频、北京、YouTube')
+    assert.ok(loginModules.some(m => m.id === 'youtube-live'), 'YouTube 能导入账号 Cookie，同样要声明 credentialCheck')
     const admin = readFileSync(new URL('../web/admin.html', import.meta.url), 'utf8')
     for (const m of loginModules) {
       const c = m.credentialCheck
@@ -1046,6 +1068,11 @@ try {
       assert.ok(c.refresh === true || c.playback === true, `${m.id} 刷新时和播放时都不检查凭证，失效了后台无从得知`)
       assert.ok(typeof c.degrade === 'string' && c.degrade.trim(), `${m.id} 没写凭证失效后播放怎么办`)
       if (c.playback) assert.equal(typeof m.credentialRejected, 'function', `${m.id} 声明播放时检查，却没实现 credentialRejected(config)`)
+      // YouTube 的账号徽标由 Cookie 状态接口驱动，接口返回的 rejected 就是模块的 credentialRejected()
+      if (m.helper === 'youtube-subscriptions') {
+        assert.match(admin, /result\.rejected \? '⚠️ Cookie 已失效/, 'YouTube 的账号徽标没跟着 Cookie 失效变')
+        continue
+      }
       // 登录徽标跟着失效状态变（央视频的徽标由后台实时检查登录态驱动，不在此列）
       if (m.helper && m.helper !== 'yangshipin-login') {
         const start = admin.indexOf(`if (key === '${m.helper}')`)
@@ -1730,6 +1757,44 @@ try {
     const fallback = manager.getValidChannels()
     assert.deepEqual(fallback.map(group => group.name), ['江苏', '辽宁', '上海'])
     assert.deepEqual(fallback[2].dataList.map(channel => channel.deferredRef), ['651632657', '617290047'])
+  })
+
+  // 2026-12-06：与地方官方同台的咪咕频道作备用线路，紧跟同台官方频道（台名不改，靠 sameAs 认）
+  check('输出：补充频道紧跟同台官方频道（按 sameAs 或完全同名认），组里没有同台的就排组尾', () => {
+    const manager = newManager()
+    manager.cache.modules.migu = {
+      groups: [{ name: '江苏', dataList: [
+        { name: '财富天下', deferredRef: '956923159' },
+        { name: '江苏城市频道', deferredRef: '626064714', supplement: true, sameAs: '江苏城市' },
+        { name: '体育休闲频道', deferredRef: '626064707', supplement: true, sameAs: '江苏体育休闲' },
+        { name: '南京十八频道', deferredRef: '838151753', supplement: true, sameAs: '南京十八·生活' },
+        { name: '江苏教育', deferredRef: '628008321', supplement: true },     // 没标 sameAs、同名
+        { name: '泰州新闻综合', deferredRef: '639731818', supplement: true }, // 官方没有
+      ] }],
+      health: { status: 'ok' },
+    }
+    manager.cache.modules.jstv = {
+      groups: [{ name: '江苏', dataList: [
+        { name: '江苏卫视', deferredRef: 'jstv-1' },
+        { name: '江苏城市', deferredRef: 'jstv-2' },
+        { name: '江苏体育休闲', deferredRef: 'jstv-3' },
+        { name: '江苏教育', deferredRef: 'jstv-4' },
+      ] }],
+      health: { status: 'ok' },
+    }
+    const jiangsu = manager.getValidChannels().find(group => group.name === '江苏').dataList
+    assert.deepEqual(jiangsu.map(channel => `${channel.name}|${channel.sourceId}`), [
+      '财富天下|migu',
+      '江苏卫视|xt:jstv',
+      '江苏城市|xt:jstv',
+      '江苏城市频道|migu',
+      '江苏体育休闲|xt:jstv',
+      '体育休闲频道|migu',
+      '江苏教育|xt:jstv',
+      '江苏教育|migu',
+      '南京十八频道|migu',
+      '泰州新闻综合|migu',
+    ], '南京官方模块没开：南京十八频道排组尾')
   })
 
   check('输出：打头频道排到同组模块频道最前，多个时保持原顺序，不改变分组位置', () => {
@@ -2464,7 +2529,7 @@ await checkAsync('斗鱼一起看：去掉跨区推荐、改播和低人气房�
   assert.deepEqual((await douyu.fetch({ ...config, minHeat: 65000 }, ctx)).groups, [])
 })
 
-await checkAsync('斗鱼：模块抓取分类热门房间，播放时匿名刷新短效 HLS 并要求清单中继', async () => {
+await checkAsync('斗鱼：模块抓取分类热门房间，播放时匿名刷新短效 HLS，302 给播放器自己取清单（issue #260）', async () => {
   clearDouyuResolveCache()
   const config = resolveConfig(douyu, { topAreas: '网游竞技' })
   const fetched = await douyu.fetch(config, { fetchImpl: async url => {
@@ -2474,7 +2539,11 @@ await checkAsync('斗鱼：模块抓取分类热门房间，播放时匿名刷�
   assert.equal(fetched.groups[0].name, '斗鱼')
   assert.equal(fetched.groups[0].dataList.length, 1, '默认 10 万人气应过滤第二条')
   assert.equal(fetched.groups[0].dataList[0].deferredRef, 'douyu-9999')
-  assert.equal(fetched.groups[0].dataList[0].relayHls, true)
+  // 华为云 CDN 把子清单绑在取主清单的边缘节点上：本机代取会让播放器去服务器所在运营商的节点拉分片
+  assert.equal(fetched.groups[0].dataList[0].relayHls, undefined, '频道写成 ${replace}/douyu-<房间>，不走 /relay/')
+  assert.equal(fetched.groups[0].dataList[0].proxyHls, undefined)
+  assert.equal(douyu.compatRelay, true, '兼容版订阅的播放器不跟随 302，仍由本机取清单')
+  assert.equal(douyu.catalogVersion, 1, '旧磁盘缓存里带 relayHls，升级后要重抓')
   assert.equal(fetched.groups[0].dataList[0].opts, undefined, 'LunaTV 导入时 EXTINF 后必须紧跟地址')
 
   let calls = 0
@@ -2506,7 +2575,7 @@ await checkAsync('斗鱼：模块抓取分类热门房间，播放时匿名刷�
   })
   assert.equal(resolved.url, 'https://openhls-hw.douyucdn2.cn/live/test_2000.m3u8?txSecret=abc')
   assert.match(resolved.desc, /超清地址获取成功/)
-  assert.equal(resolved.relayHls, true)
+  assert.equal(resolved.relayHls, undefined, '旧无后缀地址也 302，不由本机取清单')
   assert.equal(resolved.upstreamHeaders.Referer, 'https://m.douyu.com/')
 })
 

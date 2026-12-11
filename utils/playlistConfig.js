@@ -11,7 +11,7 @@ import { normalizeHiddenRules, matchHiddenRule, createKeepFilter } from "./hidde
 import { matchSourceFallbackGroup } from "./sourceGroupFallback.js"
 import { collectOptsUntilUrl, renderOpts, needsOpts } from "./channelOpts.js"
 import { stripVolatileParams } from "./urlIdentity.js"
-import { parseCatchupAttrs, renderCatchupAttrs } from "./channelCatchup.js"
+import { createCatchupRenderer, HEADER_CATCHUP, parseCatchupAttrs, renderCatchupAttrs } from "./channelCatchup.js"
 import { markFengshowsLiveUrls } from "../extractors/fengshows/channels.js"
 import { ANNOUNCEMENT, isAnnouncementChannel, protectAnnouncementConfig, systemChannelByUrl } from "./announcement.js"
 
@@ -303,6 +303,9 @@ export function parseInterfaceTxt({ forTxt = false, content } = {}) {
             epgMatched,                            // 该频道是否有节目单
             epgName: epgMatched ? epgId : '',      // 命中的规范名（详情里展示，解释「显示名虽特殊但已归一匹配」）
             url: url,
+            // 改写成本机入口前的原地址（自定义源开了「经网络代理转发」/ 最高画质起播等）。后台按原地址
+            // 认频道的地方要用它——失效检测报的是原地址，拿去对 url 一个都对不上。没改写过的不带该字段
+            ...(identityUrl ? { identityUrl } : {}),
             originalGroup: groupName,
             // 源归属（issue #29/#68 按档过滤）：来自哪些源（migu / bi:<id> / ext:<id>，去重并集）。
             // 分号分隔（见 updateData 写入处）；旧数据无该属性 → 空数组=不过滤。
@@ -480,6 +483,7 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
     
     // 2. 应用配置
     const resultGroups = {}
+    const movedIn = new Set()   // 从别的分组移进来的频道（步骤 6 给没手动排过序的分组用）
     const channelGroupMap = config.channelGroupMap || {}
     const hiddenRules = normalizeHiddenRules(config.hiddenRules)   // 规整一次，循环内复用；无规则时零成本
     const keepFilter = createKeepFilter(config.keepRules, config.keepRuleSources)   // 不生效时为 null
@@ -585,6 +589,9 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
         resultGroups[targetGroup] = []
       }
       resultGroups[targetGroup].push(channel)
+      if (movedTo && movedTo !== channel.originalGroup && movedTo !== config.groupRenameMap?.[channel.originalGroup]) {
+        movedIn.add(channel)
+      }
     })
 
     // 3. 补齐自定义空分组（整组隐藏的不补）
@@ -669,7 +676,8 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
     //       分组标上 keywordSorted，后台据此锁住手动排序）；
     //    ② groupSortMode='name' 的组按名称自动排序（中文按拼音、含数字按数值，依赖 Node full-ICU）；
     //    ③ 否则按手动拖拽顺序 channelOrder（显示分组名 → ["原始分组::频道ID"]），
-    //       频道 ID 变了的按 channelOrderNames 记下的名字找回原位（见 sortChannelsByOrder）。
+    //       频道 ID 变了的按 channelOrderNames 记下的名字找回原位（见 sortChannelsByOrder）；
+    //    ④ 没手动排过序的组保持源的先后，只把移进来的同名频道挪到同名线路后面（见 placeMovedAfterSameName）。
     const keywordSortGroups = getKeywordSortGroups()
     const channelOrder = config.channelOrder || {}
     const channelOrderNames = config.channelOrderNames || {}
@@ -691,6 +699,8 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
       const order = channelOrder[group.name]
       if (Array.isArray(order) && order.length > 0) {
         group.channels = sortChannelsByOrder(group.channels, order, channelOrderNames[group.name])
+      } else if (movedIn.size > 0) {
+        group.channels = placeMovedAfterSameName(group.channels, channel => movedIn.has(channel))
       }
     })
 
@@ -763,14 +773,53 @@ export function sortChannelsByOrder(channels, order, names) {
 }
 
 /**
+ * 没手动排过序的分组：从别的分组移进来的频道，组里有同名线路时紧跟在最后一条同名线路后面，
+ * 返回新数组（没有要挪的原样返回）。
+ *
+ * 这种分组按源的先后排，移进来的频道落在哪取决于它原来的分组排在前还是排在后——把上海模块的
+ * 「东方卫视」移进卫视组，咪咕那条在组首、它在组尾。手动排过序的分组由 sortChannelsByOrder
+ * 把新线路排到同名线路后面，这里补上没排过序的情况，同一台的几条线路都挨在一起。
+ *
+ * 只挪移进来的：组里原有频道的先后、订阅源自带的几条同名线路都不动；没有同名的留在原位。
+ * 同名的几条全是移进来的（组里原本没有这个名字）时，第一条留在原位，后面几条跟着它。
+ */
+export function placeMovedAfterSameName(channels, isMoved) {
+  if (!channels.some(isMoved)) return channels
+  const nativeNames = new Set()
+  for (const channel of channels) {
+    if (!isMoved(channel)) nativeNames.add(sameNameKey(channel.name))
+  }
+  const anchored = new Set()   // 组里原本没有、由第一条移进来的频道占住位置的名字
+  const result = []
+  const relocate = []
+  for (const channel of channels) {
+    const name = sameNameKey(channel.name)
+    if (!isMoved(channel) || !name) { result.push(channel); continue }
+    if (nativeNames.has(name) || anchored.has(name)) relocate.push(channel)
+    else { anchored.add(name); result.push(channel) }
+  }
+  if (relocate.length === 0) return channels
+  for (const channel of relocate) {
+    const name = sameNameKey(channel.name)
+    let at = result.length - 1
+    while (at >= 0 && sameNameKey(result[at].name) !== name) at--
+    if (at === -1) result.push(channel)
+    else result.splice(at + 1, 0, channel)
+  }
+  return result
+}
+
+/**
  * 生成 M3U8 格式内容
  */
 export function generateM3u8(groups) {
-  let content = '#EXTM3U x-tvg-url="${replace}/playback.xml" catchup="append" catchup-source="?playbackbegin=${(b)yyyyMMddHHmmss}&playbackend=${(e)yyyyMMddHHmmss}"\n'
-  
+  let content = `#EXTM3U x-tvg-url="\${replace}/playback.xml"${renderCatchupAttrs(HEADER_CATCHUP)}\n`
+  // 按配置档重排后的顺序判断：行内回看声明之后补写文件头那份，见 createCatchupRenderer
+  const catchupAttrsFor = createCatchupRenderer()
+
   groups.forEach(group => {
     group.channels.forEach(channel => {
-      const catchupAttr = renderCatchupAttrs(channel)
+      const catchupAttr = catchupAttrsFor(channel)
       const dur = Number.isFinite(channel.duration) && channel.duration > 0
         ? Math.round(channel.duration) : -1
       content += `#EXTINF:${dur} tvg-id="${channel.tvgId}" tvg-name="${channel.tvgName}" tvg-logo="${channel.logo}"${channel.radio ? ' radio="true"' : ''}${catchupAttr} group-title="${group.name}",${channel.name}\n`
