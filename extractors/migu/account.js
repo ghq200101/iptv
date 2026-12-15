@@ -10,6 +10,7 @@
  */
 import { createHash } from 'node:crypto'
 import { accountHasBadChars, cleanAccount, getAndroidURL } from './androidURL.js'
+import { createProxyFetch } from './proxyFetch.js'
 
 export const TOKEN_REJECTED_NOTICE = '咪咕不认当前账号 Token（已过期或已在别处退出登录），已自动按游客播放（最高 540p）；请重新获取咪咕账号'
 
@@ -48,8 +49,13 @@ export async function checkAccount(config, pid, opts = {}) {
   const { userId, token } = cleanAccount(config?.userId, config?.token)
   if (!userId || !token || !pid) return {}
   let resObj
+  // 账号检查必须走取流代理，否则从境外直连会拿到 403（地区限制）
+  // 且响应里没有 auth 字段，会被误报成「没有返回登录状态」。
+  const checkOpts = opts?.fetchUrl || !config?.proxyUrl
+    ? opts
+    : { ...opts, fetchUrl: createProxyFetch(config.proxyUrl) }
   try {
-    resObj = await getAndroidURL(userId, token, String(pid), 3, opts)
+    resObj = await getAndroidURL(userId, token, String(pid), 3, checkOpts)
   } catch (error) {
     return { warning: `咪咕账号检查没有完成：${error?.message || error}` }
   }
