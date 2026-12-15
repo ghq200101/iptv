@@ -121,7 +121,7 @@ const miguEvent = { id: 'migu-event', name: '篮球赛事 中文回放', sourceI
 const television = { id: 'fixed-tv', name: 'CCTV5体育', sourceIds: ['migu'], url: '${replace}/608807420', originalGroup: '央视', epgMatched: false }
 const groups = [{ name: '体育-昨天', channels: [miguEvent] }, { name: '央视', channels: [television] }]
 const sandbox = {
-  URL, API_PREFIX: '', window: { location: { origin, href: pageUrl, pathname: '/admin' } },
+  URL, API_PREFIX: '', prefixBase: () => '', window: { location: { origin, href: pageUrl, pathname: '/admin' } },
   document: { getElementById(id) { if (!nodes.has(id)) nodes.set(id, { style: {}, innerHTML: '', textContent: '', scrollTop: 0, classes: new Set(), classList: { toggle(name, on) { const set = nodes.get(id).classes; on ? set.add(name) : set.delete(name) }, contains(name) { return nodes.get(id).classes.has(name) } } }); return nodes.get(id) } },
   builtInConfig: {}, externalConfig: {}, myPlaylistOriginalData: groups, myPlaylistData: groups,
   myPlaylistConfig: { hiddenChannels: [] }, PLAYERS_BY_PLATFORM: {}, getClientPlatform: () => 'test',

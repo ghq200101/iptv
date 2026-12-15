@@ -228,7 +228,7 @@ function callerHarness(answer, overrides = {}) {
   const requests = [], statuses = [], prompts = [], saves = [], reloads = [], switches = []
   const config = { customGroups: [{ name: '收藏' }], groupOrder: ['收藏'] }
   const context = vm.createContext({
-    API_PREFIX: '', activeProfile: 'family', profileList: [{ id: 'family', name: '家庭' }],
+    API_PREFIX: '', prefixBase: () => '', activeProfile: 'family', profileList: [{ id: 'family', name: '家庭' }],
     myPlaylistConfig: config, myPlaylistData: [{ name: '收藏', channels: [] }], myPlaylistOriginalData: [],
     showPrompt: async (...args) => { prompts.push(args); return answer },
     showConfirm: async (...args) => { prompts.push(args); return answer },

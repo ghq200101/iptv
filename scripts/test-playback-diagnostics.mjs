@@ -35,7 +35,7 @@ const report = {}, copy = {}
 const panel = { isConnected: true, querySelector: selector => selector === '.diagnostic-report' ? report : copy }
 const dialog = { dataset: { url: channel.url.replace('$' + '{replace}', 'http://localhost') }, preview: { size: '960 × 540', time: now() } }
 const ui = runInNewContext(functions + '\n({diagnosticRef, previewFailure, loadPlaybackDiagnostics})', {
-  API_PREFIX: '', currentChannelDetail: channel, inlinePlayerBaseUrl: () => 'http://localhost', browserPlaybackUrl: url => url,
+  API_PREFIX: '', prefixBase: () => '', currentChannelDetail: channel, inlinePlayerBaseUrl: () => 'http://localhost', browserPlaybackUrl: url => url,
   document: { getElementById: id => id === 'inlinePlayer' ? dialog : { textContent: 'v5.14.0' } },
   fetch: async url => { requests.push(url); return { json: async () => ({ success: true, data: playbackSnapshot(pid) }) } },
 })
@@ -96,8 +96,11 @@ try {
   const cached = await resolve(pid, { config: { rateType: 2, enableClientDispatch: true },
     fetchUrl: async () => ({ code: 200, message: 'SUCCESS', body: { urlInfo: { url: 'http://x/y.m3u8', rateType: '2', rateDesc: secret }, auth: { logined: false } } }) })
   assert.ok(cached.url)
-  assert.equal((await get('/diagpass/' + pid)).status, 302)
-  const response = await get(admin + pid + '.m3u8')
+  // 本 fork 的咪咕按客户端分流：浏览器/未知 UA 走全代理，原生播放器才 302 直连（ff61cc0）
+  const playerGet = path => fetch('http://127.0.0.1:' + port + path,
+    { redirect: 'manual', headers: { 'user-agent': 'VLC/3.0.20 LibVLC/3.0.20' } })
+  assert.equal((await playerGet('/diagpass/' + pid)).status, 302)
+  const response = await playerGet(admin + pid + '.m3u8')
   assert.equal(response.headers.get('cache-control'), 'no-store')
   const { data } = await response.json()
   assert.equal(data.source, '咪咕视频')

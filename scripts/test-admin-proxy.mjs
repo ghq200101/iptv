@@ -33,7 +33,7 @@ function harness() {
     showStatus: (message, type) => messages.push({ message, type }),
     applySaveDirtyMarks() {}, escapeHtml: value => String(value),
   })
-  vm.runInContext(`const API_PREFIX = ''; let systemConfig = { port: 1905 }; const dirtySaveScopes = new Set();
+  vm.runInContext(`const API_PREFIX = ''; const prefixBase = () => API_PREFIX; let systemConfig = { port: 1905 }; const dirtySaveScopes = new Set();
     let systemConfigEditVersion = 0, systemConfigSaving = false, proxyEditVersion = 0, proxySaving = false, proxyTestSequence = 0, proxyTestController = null;
     ${['setSaveDirty', 'invalidateProxyTest', 'readJsonResponse', 'testProxy', 'saveSystemConfig', 'saveProxyConfig', 'proxyHostsHtml'].map(source).join('\n')}`, context)
   const inputCode = html.match(/id="sysProxy" oninput="([^"]+)"/)[1]

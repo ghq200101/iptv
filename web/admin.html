@@ -1728,6 +1728,8 @@
             margin-top: 2px;
         }
 
+        .youtube-account{margin-bottom:12px;}
+        .youtube-export-help{border:none;background:none;color:var(--ui-subtle);font-size:12px;cursor:pointer;text-decoration:underline;}
         .bookmarklet-section {
             background: var(--ui-info-soft);
             border: 1px solid var(--ui-info-line);
@@ -5917,21 +5919,120 @@
                 ${hint}${envNote}</div>`;
         }
 
+        function youtubeCookiePanelHtml() {
+            return `<section class="bookmarklet-section youtube-account" aria-label="YouTube 账号 Cookie">
+                    <div class="bookmarklet-title"><strong>YouTube 账号 Cookie</strong> <span class="login-state-badge" id="youtubeCookieState" aria-live="polite">读取中…</span></div>
+                    <input type="file" id="youtubeCookieFile" accept=".txt,text/plain" hidden>
+                    <div class="bookmarklet-actions">
+                      <button type="button" class="btn btn-primary" id="youtubeCookieImport" disabled>导入 cookies.txt</button>
+                      <button type="button" class="youtube-export-help" aria-controls="youtubeCookieGuide" aria-expanded="false"
+                        onclick="const guide = document.getElementById('youtubeCookieGuide'); guide.hidden = !guide.hidden; this.setAttribute('aria-expanded', String(!guide.hidden))">如何导出 cookies.txt？</button>
+                      <button type="button" class="btn btn-sm" id="youtubeCookieClear" hidden>清除 Cookie</button>
+                    </div>
+                    <p>导入后，整台服务器会使用该账号查看场次和播放直播。持有播放链接的人也可能观看该账号有权访问的内容。</p>
+                    <p>请选择仅含 youtube.com 的 Netscape 格式 cookies.txt（最多 64 KB）。Cookie 单独保存在数据卷中，迁移配置后需重新导入。</p>
+                    <div id="youtubeCookieGuide" class="system-config-hint" hidden>
+                      <strong>用电脑上的 Chrome 导出</strong>
+                      <ol class="hint-list">
+                        <li>从 Chrome 应用商店安装 <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer">Get cookies.txt LOCALLY</a>。打开「管理扩展程序」，在该扩展的「详情」中开启「在无痕模式下启用」。</li>
+                        <li>新建无痕窗口，只开一个标签页。进入 YouTube，登录要给 IPTV 使用的账号。</li>
+                        <li>登录后，在<strong>同一个标签页</strong>的地址栏输入 <code>https://www.youtube.com/robots.txt</code> 并回车。看到纯文字页面即可。</li>
+                        <li>点地址栏旁的拼图图标，打开该扩展。在「Export Format」选「Netscape」，点「Export」保存当前 YouTube 站点的文件，然后关闭无痕窗口。</li>
+                        <li>回到这里，点「导入 cookies.txt」（已有账号时点「替换 cookies.txt」），选择刚下载的 .txt 文件。看到「已配置」后，可点订阅旁的「检查播放」试用。</li>
+                      </ol>
+                      <p>文件含有账号登录凭据，请只导入自己的 IPTV 后台。<a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">yt-dlp 官方导出说明</a></p>
+                    </div>
+                    <span id="youtubeCookieFeedback" role="status"></span>
+                 </section>`;
+        }
+
         function initYouTubeSubscriptions() {
             const input = document.getElementById('youtubeInput');
             if (!input) return;
             const events = document.getElementById('youtubeEvents');
             let busy = false;
+            let accountRevision = 0;
+            // 一次加多个之后整块会重绘：结果和没处理完的行先记在函数上，重绘后在这里接回来
+            const carry = initYouTubeSubscriptions.carry;
+            initYouTubeSubscriptions.carry = null;
+            if (carry) {
+                input.value = carry.text;
+                if (carry.text) fitRuleListInput(input);
+                showReport(events, carry);
+            }
+            const file = document.getElementById('youtubeCookieFile');
+            const importBtn = document.getElementById('youtubeCookieImport');
+            const clearBtn = document.getElementById('youtubeCookieClear');
+            const cookieState = document.getElementById('youtubeCookieState');
+            const cookieFeedback = document.getElementById('youtubeCookieFeedback');
+            function showAccount(result) {
+                // 带账号的请求发现 YouTube 不认这份 Cookie 时，服务端记下结论（同一句也进提醒中心）
+                cookieState.textContent = result.rejected ? '⚠️ Cookie 已失效 · 请替换' : result.configured ? '已配置' : '当前匿名 · 可直接观看公开直播';
+                importBtn.textContent = result.configured ? '替换 cookies.txt' : '导入 cookies.txt';
+                clearBtn.hidden = !result.configured;
+            }
+            // 查看场次、检查播放、场次状态都是带账号的请求：做完再读一次，Cookie 失效了徽标马上跟着变
+            function recheckAccount() {
+                const revision = accountRevision;
+                extractorPost({ action: 'youtubeCookies', op: 'status' }).then(result => {
+                    if (input.isConnected && revision === accountRevision && result.success) showAccount(result);
+                }).catch(() => {});
+            }
+            async function account(op, selected) {
+                importBtn.disabled = clearBtn.disabled = true;
+                try {
+                    if (selected && selected.size > 65536) throw new Error('请选择 64 KB 以内的 cookies.txt');
+                    const fields = selected ? { payload: await selected.text() } : {};
+                    const result = await extractorPost({ action: 'youtubeCookies', op, ...fields });
+                    if (!input.isConnected) return;
+                    if (!result.success) throw new Error(result.message || '读取账号配置失败');
+                    showAccount(result);
+                    if (op !== 'status') {
+                        accountRevision++;
+                        events.replaceChildren();
+                        cookieFeedback.textContent = result.configured ? '已保存，重新打开频道即使用此账号。' : '已清除，已恢复匿名访问。';
+                        for (const result of document.querySelectorAll('[data-youtube-result]')) result.textContent = '';
+                        refreshStatuses();
+                    }
+                } catch (err) {
+                    if (op === 'status') cookieState.textContent = '状态未知';
+                    cookieFeedback.textContent = err.message || '无法连接源管理接口';
+                } finally {
+                    file.value = '';
+                    importBtn.disabled = clearBtn.disabled = false;
+                }
+            }
+            importBtn.onclick = () => file.click();
+            file.onchange = () => { if (file.files.length) account('import', file.files[0]); };
+            clearBtn.onclick = () => account('clear');
+            // 只锁当前可用的控件，结束后原样放开：本来就禁用的（一场没勾时的「订阅选中」）不会被顺手点亮
+            function lockControls() {
+                const controls = [...input.closest('.bookmarklet-section').querySelectorAll('button,input,textarea')].filter(el => !el.disabled);
+                controls.forEach(el => { el.disabled = true; });
+                return () => controls.forEach(el => { el.disabled = false; });
+            }
+            // 一次加多个的结果：一句总结，下面逐条列没加成的和原因
+            function showReport(box, report) {
+                box.replaceChildren();
+                const head = document.createElement('p');
+                head.textContent = report.summary;
+                box.append(head);
+                for (const row of report.rows) {
+                    const p = document.createElement('p');
+                    p.textContent = `${row.label}：${row.message}`;
+                    box.append(p);
+                }
+            }
             async function submit(action, fields, feedback = events) {
                 if (busy) return;
                 busy = true;
-                const controls = input.closest('.bookmarklet-section').querySelectorAll('button,input');
-                controls.forEach(el => { el.disabled = true; });
+                const revision = accountRevision;
+                const unlock = lockControls();
                 feedback.textContent = action === 'youtubeInspect' ? '正在查询 YouTube 场次…'
                     : action === 'youtubeCheck' ? '正在从部署机器检查直播入口，请稍候…' : '正在更新订阅…';
                 try {
                     const result = await extractorPost({ action, ...fields });
-                    if (!input.isConnected) return;
+                    if (!input.isConnected || revision !== accountRevision) return;
                     if (!result.success) { feedback.textContent = result.message || 'YouTube 请求失败'; return; }
                     if (action === 'youtubeCheck') { feedback.textContent = result.message; return; }
                     if (action !== 'youtubeInspect') {
@@ -5942,26 +6043,152 @@
                     }
                     events.replaceChildren();
                     const heading = document.createElement('p');
-                    heading.textContent = result.item.name + (result.events.length ? ' · 当前场次' : ' · 暂无公开直播或预约');
+                    heading.textContent = result.item.name + (result.events.length ? ' · 当前场次' : ' · 暂无可观看的直播或预约');
                     const follow = document.createElement('button');
                     follow.className = 'btn btn-sm'; follow.textContent = '关注此频道';
                     follow.onclick = () => submit('youtubeAdd', { url: 'https://www.youtube.com/channel/' + result.item.channelId });
                     heading.append(' ', follow);
                     events.append(heading);
                     // 新闻台常同时开好几路，关注频道只播第一路；想看哪一路就单独订阅那一场
+                    const pinned = statusSpans.map(span => span.dataset.youtubeStatus);
+                    const open = result.events.filter(event => !pinned.includes(event.videoId));
+                    const picks = [];
                     for (const event of result.events) {
                         const p = document.createElement('p');
+                        const text = (event.status === 'is_live' ? '直播中 · ' : '已预约 · ') + event.name + ' ';
+                        if (!open.includes(event)) { p.append(text + '· 已订阅'); events.append(p); continue; }
                         const pin = document.createElement('button');
                         pin.className = 'btn btn-sm'; pin.textContent = '订阅此场';
                         pin.onclick = () => submit('youtubeAdd', { url: event.url, pin: true });
-                        p.append((event.status === 'is_live' ? '直播中 · ' : '已预约 · ') + event.name + ' ', pin);
+                        if (open.length > 1) {
+                            // 能订的不止一场：前面给勾选框，勾几场一起订阅，不用订一场查一次
+                            const label = document.createElement('label');
+                            const box = document.createElement('input');
+                            box.type = 'checkbox';
+                            label.append(box, ' ' + text);
+                            p.append(label, pin);
+                            picks.push({ box, event });
+                        } else p.append(text, pin);
                         events.append(p);
                     }
+                    if (picks.length) {
+                        const bar = document.createElement('p');
+                        const all = document.createElement('button');
+                        all.className = 'btn btn-sm';
+                        const many = document.createElement('button');
+                        many.className = 'btn btn-sm btn-primary';
+                        const note = document.createElement('div');
+                        const chosen = () => picks.filter(pick => pick.box.checked).map(pick => pick.event);
+                        const sync = () => {
+                            const count = chosen().length;
+                            many.textContent = `订阅选中的 ${count} 场`;
+                            many.disabled = !count;
+                            all.textContent = count === picks.length ? '取消全选' : '全选';
+                        };
+                        for (const pick of picks) pick.box.onchange = sync;
+                        all.onclick = () => {
+                            const on = chosen().length !== picks.length;
+                            for (const pick of picks) pick.box.checked = on;
+                            sync();
+                        };
+                        many.onclick = () => pinMany(chosen(), note);
+                        sync();
+                        bar.append(all, ' ', many);
+                        events.append(bar, note);
+                    }
                 } catch { feedback.textContent = '无法连接源管理接口'; }
-                finally { busy = false; controls.forEach(el => { el.disabled = false; }); }
+                finally {
+                    busy = false; unlock();
+                    if (action === 'youtubeInspect' || action === 'youtubeCheck') recheckAccount();
+                }
             }
-            document.getElementById('youtubeInspect').onclick = () => submit('youtubeInspect', { url: input.value });
-            document.getElementById('youtubeAdd').onclick = () => submit('youtubeAdd', { url: input.value });
+            // 勾选的几场一起订阅：服务端一次查完、只存一次；一场都没订上时场次列表留着，方便再试
+            async function pinMany(chosen, note) {
+                if (busy || !chosen.length) return;
+                busy = true;
+                const unlock = lockControls();
+                note.textContent = `正在订阅选中的 ${chosen.length} 场…`;
+                try {
+                    const result = await extractorPost({ action: 'youtubeAdd', urls: chosen.map(event => event.url), pin: true });
+                    if (!input.isConnected) return;
+                    if (!result.success) { note.textContent = result.message || 'YouTube 请求失败'; return; }
+                    const rows = result.results || [];
+                    const count = status => rows.filter(row => row.status === status).length;
+                    const added = count('added'), existed = count('exists'), skipped = count('skipped');
+                    const failed = rows.filter(row => row.status === 'failed').map(row => ({
+                        label: row.name || (chosen.find(event => event.url === row.url) || {}).name || row.url,
+                        message: row.message || 'YouTube 请求失败' }));
+                    const parts = [];
+                    if (added) parts.push(`已订阅 ${added} 场`);
+                    if (existed) parts.push(`${existed} 场本来就订阅了`);
+                    if (failed.length) parts.push(`${failed.length} 场没订上，原因见下`);
+                    if (skipped) parts.push(`后面 ${skipped} 场没有再试`);
+                    const report = { text: '', summary: parts.join('；') + '。', rows: failed };
+                    if (!added) { showReport(note, report); return; }
+                    initYouTubeSubscriptions.carry = report;
+                    applyExtractorResult(result, `已订阅 ${added} 场，启用模块后可在 M3U 的 YouTube 直播分组观看`);
+                    // 模块配置有没保存的改动时这一块不重绘（见 renderExtractorDetail）：结果就地显示
+                    if (input.isConnected) { initYouTubeSubscriptions.carry = null; showReport(note, report); }
+                } catch { note.textContent = '无法连接源管理接口'; }
+                finally { busy = false; unlock(); }
+            }
+            // 输入框一行一个；空行和重复的去掉
+            const lines = () => [...new Set(String(input.value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+            // 一次关注多个频道：每个频道要跑一次解析（几秒，最长半分钟），所以逐个发请求、报进度，不做成一个长请求
+            const FOLLOW_BATCH = 10;
+            // 这些原因换下一个也是同样的结果：停下，剩下的留在输入框里
+            const HALT_CODES = ['BOT_CHECK', 'RATE_LIMITED', 'NETWORK_UNREACHABLE', 'PARSE_TIMEOUT', 'RUNTIME_MISSING', 'SUBSCRIPTION_LIMIT'];
+            async function followMany(list) {
+                if (busy) return;
+                busy = true;
+                const unlock = lockControls();
+                const todo = list.slice(0, FOLLOW_BATCH);
+                const rest = list.slice(FOLLOW_BATCH);
+                const failed = [];
+                let added = 0, existed = 0, last = null, halted = false;
+                try {
+                    for (let i = 0; i < todo.length && !halted; i++) {
+                        events.textContent = `正在关注第 ${i + 1}/${todo.length} 个：${todo[i]}`;
+                        let result;
+                        try { result = await extractorPost({ action: 'youtubeAdd', url: todo[i] }); }
+                        catch { result = { success: false, message: '无法连接源管理接口', reasonCode: 'NETWORK_UNREACHABLE' }; }
+                        if (!input.isConnected) return;
+                        if (result.success) {
+                            last = result;
+                            if (result.existed) existed++; else added++;
+                            continue;
+                        }
+                        failed.push({ label: todo[i], message: result.message || 'YouTube 请求失败' });
+                        if (HALT_CODES.includes(result.reasonCode)) {
+                            halted = true;
+                            rest.unshift(...todo.slice(i + 1));
+                        }
+                    }
+                    const parts = [];
+                    if (added) parts.push(`已关注 ${added} 个频道`);
+                    if (existed) parts.push(`${existed} 个本来就在列表里`);
+                    if (failed.length) parts.push(`${failed.length} 个没加成，原因见下`);
+                    if (rest.length) parts.push(halted ? `后面 ${rest.length} 个没有再试` : `一次最多 ${FOLLOW_BATCH} 个，还剩 ${rest.length} 个`);
+                    const kept = [...failed.map(row => row.label), ...rest];
+                    const report = { text: kept.join('\n'), rows: failed,
+                        summary: parts.join('；') + (kept.length ? '。没加成和没处理的留在输入框里，再点「关注频道」继续。' : '。') };
+                    const settle = () => { input.value = report.text; fitRuleListInput(input); showReport(events, report); };
+                    if (!last) { settle(); return; }
+                    initYouTubeSubscriptions.carry = report;
+                    applyExtractorResult(last, added ? `已关注 ${added} 个频道，启用模块后可在 M3U 的 YouTube 直播分组观看` : '这些频道本来就在列表里');
+                    // 模块配置有没保存的改动时这一块不重绘（见 renderExtractorDetail）：结果就地显示
+                    if (input.isConnected) { initYouTubeSubscriptions.carry = null; settle(); }
+                } finally { busy = false; unlock(); }
+            }
+            document.getElementById('youtubeInspect').onclick = () => {
+                const list = lines();
+                if (list.length > 1) { events.textContent = '「查看场次」一次只能查一个，输入框里请只留一行。'; return; }
+                return submit('youtubeInspect', { url: list[0] || '' });
+            };
+            document.getElementById('youtubeAdd').onclick = () => {
+                const list = lines();
+                return list.length > 1 ? followMany(list) : submit('youtubeAdd', { url: list[0] || '' });
+            };
             for (const button of document.querySelectorAll('[data-youtube-check]')) {
                 button.onclick = () => submit('youtubeCheck', { ref: button.dataset.youtubeCheck }, button.parentElement.querySelector('[data-youtube-result]'));
             }
@@ -5972,9 +6199,13 @@
             // 固定场次的状态：结束了的标出来，攒一起给个「全部移除」（场次结束后不会自动删）
             const STATUS_TEXT = { live: '直播中', upcoming: '已预约', ended: '已结束', unavailable: '已失效（被删除或设为私享）' };
             const statusSpans = [...document.querySelectorAll('[data-youtube-status]')];
-            if (statusSpans.length) {
+            function refreshStatuses() {
+                for (const span of statusSpans) span.textContent = '';
+                document.getElementById('youtubeEnded').hidden = true;
+                if (!statusSpans.length) return;
+                const revision = accountRevision;
                 extractorPost({ action: 'youtubeStatus' }).then(result => {
-                    if (!input.isConnected || !result.success) return;
+                    if (!input.isConnected || revision !== accountRevision || !result.success) return;
                     const done = [];
                     for (const span of statusSpans) {
                         const status = result.statuses?.[span.dataset.youtubeStatus];
@@ -5991,8 +6222,11 @@
                     button.onclick = () => submit('youtubeRemove', { refs: done });
                     bar.append(`有 ${done.length} 场固定场次已经结束或失效，留着打开只会提示已结束。`, button);
                     bar.hidden = false;
-                }).catch(() => {});
+                }).catch(() => {}).then(recheckAccount);
             }
+
+            refreshStatuses();
+            account('status');
 
             // 解析组件（yt-dlp）：打开时只读本机版本；点「检查更新」才去查 PyPI
             const runtimeText = document.getElementById('youtubeRuntimeText');
@@ -7324,6 +7558,7 @@
                     </div>
                     ${canManualRefresh ? `<button class="btn btn-sm btn-primary" onclick="refreshExtractorNow('${escapeHtml(m.id)}')">立即刷新</button>` : ''}
                 </div>
+                ${m.helper === 'youtube-subscriptions' ? youtubeCookiePanelHtml() : ''}
                 <div style="font-size:12px; margin-bottom:12px;">${extractorHealthHtml(m.health || {})}</div>
                 ${extractorChannelsHtml(m)}
                 <div style="border-top:1px solid var(--ui-line); padding-top:12px;">
