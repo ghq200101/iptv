@@ -5511,6 +5511,25 @@
 
                 <section class="sys-section">
                     <div class="sys-section-head">
+                        <div class="sys-section-title">头条链路</div>
+                        <div class="sys-section-desc">今日头条视频在 <code>/alert</code> 里是独立的 <code>toutiao</code> 段，与抖音、红果互不影响。榜单 cron 每 2 小时刷一次，<code>tt-warm</code> 每 30 分钟续签一批；地址过期也由 <code>ttproxy</code> 取流时现签兜底，和抖音的 vid 现换是同一套思路。</div>
+                    </div>
+                    <div class="mon-head">
+                        <span class="system-config-hint" style="margin:0;" id="ttStamp">正在读取…</span>
+                        <button type="button" class="btn btn-sm" onclick="loadMonitor(true)">立即刷新</button>
+                    </div>
+                    <div class="mon-cards">
+                        <div class="mon-card"><div class="mon-n" id="ttStatus">–</div><div class="mon-l">判定</div><div class="mon-s" id="ttStatusSub">STATUS</div></div>
+                        <div class="mon-card"><div class="mon-n" id="ttAge">–</div><div class="mon-l">榜单刷新</div><div class="mon-s" id="ttAgeSub">cron 每 2 小时</div></div>
+                        <div class="mon-card"><div class="mon-n" id="ttTotal">–</div><div class="mon-l">缓存条目</div><div class="mon-s" id="ttTotalSub">24h 滚动</div></div>
+                        <div class="mon-card"><div class="mon-n" id="ttWarm">–</div><div class="mon-l">补签</div><div class="mon-s" id="ttWarmSub">warm 每 30 分钟</div></div>
+                        <div class="mon-card"><div class="mon-n" id="ttOldest">–</div><div class="mon-l">最旧地址</div><div class="mon-s" id="ttOldestSub">现签兜底</div></div>
+                    </div>
+                    <div class="mon-chips" id="ttChips"></div>
+                </section>
+
+                <section class="sys-section">
+                    <div class="sys-section-head">
                         <div class="sys-section-title">明细</div>
                         <div class="sys-section-desc">按 <code>/alert</code> 的空行分段原样铺开，键名保留英文，方便和服务器上 <code>curl</code> 的结果逐行对。</div>
                     </div>
@@ -5522,6 +5541,36 @@
                         <summary style="cursor:pointer; font-size:13px; color:var(--ui-text-secondary);">原始输出（解析不全时看这里）</summary>
                         <pre id="monRaw">—</pre>
                     </details>
+                </section>
+
+                <section class="sys-section" id="wxAlertSec">
+                    <div class="sys-section-head">
+                        <div class="sys-section-title">微信抓源 / IPTV 接收 · Alert 日志</div>
+                        <div class="sys-section-desc">本机微信抓源保活（<code>wx_keepalive.py</code>，每 10 分钟）与主 VPS IPTV 接收检查（<code>wx_check.py</code>，每 5 分钟）的告警记录：只在状态变化时记一条，恢复时补一条 <code>:recovered</code>。数据来自 <code>/monitor/alert-log</code>。</div>
+                    </div>
+                    <div class="mon-head">
+                        <span class="system-config-hint" style="margin:0;" id="wxAlertStamp">正在读取…</span>
+                        <button type="button" class="btn btn-sm" onclick="loadWxAlert(true)">立即刷新</button>
+                    </div>
+                    <div class="mon-cards">
+                        <div class="mon-card"><div class="mon-n" id="wxAlertState">–</div><div class="mon-l">总体判定</div><div class="mon-s" id="wxAlertStateSub">alert-log</div></div>
+                        <div class="mon-card"><div class="mon-n" id="wxAlertErr">–</div><div class="mon-l">当前错误</div><div class="mon-s">error 检查项</div></div>
+                        <div class="mon-card"><div class="mon-n" id="wxAlertWarn">–</div><div class="mon-l">当前警告</div><div class="mon-s">warning 检查项</div></div>
+                        <div class="mon-card"><div class="mon-n" id="wxAlertTotal">–</div><div class="mon-l">事件条数</div><div class="mon-s">最多保留 400 条</div></div>
+                        <div class="mon-card"><div class="mon-n" id="wxAlertLast">–</div><div class="mon-l">最近事件</div><div class="mon-s" id="wxAlertLastSub">—</div></div>
+                    </div>
+                    <div class="mon-chips" id="wxAlertChips"></div>
+                    <div style="margin:10px 0 6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <label for="wxAlertLevel" style="font-size:12px; color:var(--ui-text-secondary);">级别筛选</label>
+                        <select id="wxAlertLevel" onchange="renderWxAlert()">
+                            <option value="">全部</option>
+                            <option value="error">error</option>
+                            <option value="warning">warning</option>
+                            <option value="info">info</option>
+                        </select>
+                        <span class="system-config-hint" style="margin:0;" id="wxAlertFilterInfo"></span>
+                    </div>
+                    <div id="wxAlertTable"></div>
                 </section>
                 </div>
                 </div>
@@ -16647,11 +16696,45 @@ if(success){
                         try { await loadScriptOnce('player-assets/hls.min.js', () => window.Hls); hlsReady = !!(window.Hls && Hls.isSupported()); } catch (e) {}
                     }
                     if (session !== inlinePlayerSession) return;
+                    // [native-first] 移动/运营商源（ott.mobaibox.com 等）的 CDN 不发 CORS 头，
+                    // hls.js 走 XHR 必被拦，但 <video src> 是媒体元素加载、不做 CORS 检查，所以先试原生。
+                    // 8 秒没画面、或 2 秒内 video.error 立即回退 hls.js；nativeFailed 记住失败，避免反复试。
+                    if (looksHls && !forwarded && video.canPlayType('application/vnd.apple.mpegurl')) {
+                        window.__nativeFailed = window.__nativeFailed || {};
+                        if (!window.__nativeFailed[playUrl]) {
+                            const nativeOk = await new Promise(resolve => {
+                                let settled = false;
+                                let hardTimer = null;
+                                const finish = ok => {
+                                    if (settled) return;
+                                    settled = true;
+                                    if (hardTimer) clearTimeout(hardTimer);
+                                    video.removeEventListener('loadeddata', onLoaded);
+                                    video.removeEventListener('error', onError);
+                                    resolve(ok);
+                                };
+                                const onLoaded = () => finish(true);
+                                const onError = () => finish(false);
+                                hardTimer = setTimeout(() => finish(video.readyState >= video.HAVE_CURRENT_DATA), 8000);
+                                video.addEventListener('loadeddata', onLoaded, { once: true });
+                                video.addEventListener('error', onError, { once: true });
+                                video.src = playUrl;
+                                video.play().catch(() => {});
+                            });
+                            if (session !== inlinePlayerSession) { video.pause(); video.removeAttribute('src'); video.load(); return; }
+                            if (nativeOk) {
+                                inlinePlayerCleanup = () => { video.pause(); video.removeAttribute('src'); video.load(); };
+                                return;
+                            }
+                            video.pause(); video.removeAttribute('src'); video.load();
+                            window.__nativeFailed[playUrl] = 1;
+                        }
+                    }
                     if (hlsReady) {
                         // 央视频等来源每次刷新清单会换 CDN 节点，同一分片序号的地址随之变化；hls.js 1.6 起
                         // 把这当成清单错误，只有一个清晰度时直接放弃，十几秒后停播（issue #142）。内容是同一路
                         // 流，照常播即可，只记警告。
-                        const hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90, ignorePlaylistParsingErrors: true, autoStartLoad: false });
+                        const hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90, ignorePlaylistParsingErrors: true, autoStartLoad: false, maxBufferLength: 60, maxMaxBufferLength: 120, maxBufferSize: 120 * 1000 * 1000, nudgeMaxRetry: 20, fragLoadingMaxRetry: 8, manifestLoadingMaxRetry: 4 });
                         startHlsAtTopLevel(hls);
                         hls.loadSource(playUrl);
                         hls.attachMedia(video);
@@ -16886,13 +16969,15 @@ if(success){
             visit: "统计日", devices: "设备", plays: "播放次数", client: "客户端",
             last_alert: "最近告警", delivered: "送达",
             playlist: "播放列表", hongguo: "榜单时间", vid: "签名命中", next: "下次运行",
+            toutiao: "榜单时间", cache: "缓存条数", oldest: "最旧地址", warm: "补签", run: "运行",
             alert_dy: "最近告警", alert_hg: "最近告警",
             orphan: "残留条目", p3: "更新任务", refresh: "补签任务"
         };
         var MON_TITLES = { time: "抖音 · 总览", selfcheck: "抖音 · 自检", visit: "访问统计",
             last_alert: "告警", playlist: "抖音 · 播放列表", hongguo: "红果 · 总览",
             vid: "抖音 · 签名命中率", next: "定时任务",
-            alert_dy: "抖音 · 告警", alert_hg: "红果 · 告警" };
+            alert_dy: "抖音 · 告警", alert_hg: "红果 · 告警",
+            toutiao: "头条 · 总览" };
 
         function _monEsc(s) {
             return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
@@ -16992,12 +17077,81 @@ if(success){
             }).join("");
         }
 
+        // 头条链路与红果类似但字段不同（cache/oldest/warm/run），独立解析。
+        function renderToutiao(txt) {
+            var part = "";
+            var pm = /(^|\n)toutiao\s+([^\n]*)((?:\n[ \t]+[^\n]*)*)/.exec(txt);
+            if (pm) part = pm[2] + pm[3];
+
+            function set(id, val, cls, sub) {
+                var el = document.getElementById(id);
+                if (el) { el.textContent = val; el.className = "mon-n" + (cls || ""); }
+                if (sub !== null && sub !== undefined) {
+                    var s2 = document.getElementById(id + "Sub");
+                    if (s2) s2.textContent = sub;
+                }
+            }
+
+            if (!part) {
+                set("ttStatus", "\u2013", "", "\u6ca1\u6709 toutiao \u6bb5");
+                ["ttAge", "ttTotal", "ttWarm", "ttOldest"].forEach(function (id) { set(id, "\u2013", "", null); });
+                var c0 = document.getElementById("ttChips");
+                if (c0) c0.innerHTML = "";
+                return;
+            }
+
+            var mSt = /STATUS\s+([A-Z]+)/.exec(part);
+            var st = mSt ? mSt[1] : "?";
+            set("ttStatus", st,
+                st === "PROBLEM" ? " mon-bad" : (st === "OK" ? " mon-ok" : ""),
+                st === "PROBLEM" ? "\u7f13\u5b58/\u767b\u5f55\u6001\u5f02\u5e38" : "STATUS");
+
+            var mAge = /\u5df2\s+(\d+)\s*\u5206\u949f/.exec(part);
+            var age = mAge ? parseInt(mAge[1], 10) : -1;
+            set("ttAge", age >= 0 ? age + " \u5206\u949f" : "\u2013",
+                age >= 180 ? " mon-bad" : (age >= 120 ? " mon-ok" : ""),
+                age >= 180 ? "\u8d85\u8fc7\u9608\u503c 180" : "cron \u6bcf 2 \u5c0f\u65f6");
+
+            var mCache = /cache\s+(\d+)\s*\u6761/.exec(part);
+            var cacheN = mCache ? parseInt(mCache[1], 10) : 0;
+            var mExpo = /\n\s*\u5934\u6761\u89c6\u9891\s+(\d+)\s*(?:\n|$)/.exec(part);
+            var expoN = mExpo ? parseInt(mExpo[1], 10) : 0;
+            set("ttTotal", cacheN || "\u2013", "", expoN ? ("\u66dd\u5149 " + expoN + " \u6761 \u00b7 24h \u6eda\u52a8") : "\u7f13\u5b58\u6761\u6570");
+
+            var mWarm = /warm\s+due=(\d+)\s+ok=(\d+)/.exec(part);
+            if (mWarm) {
+                var wd = parseInt(mWarm[1], 10), wo = parseInt(mWarm[2], 10);
+                set("ttWarm", wo + "/" + wd, wo === 0 ? " mon-bad" : (wo === wd ? " mon-ok" : ""), "due " + wd + " \u00b7 30 \u5206\u949f\u4e00\u6b21");
+            } else {
+                set("ttWarm", "\u2013", "", "warm \u65e5\u5fd7");
+            }
+
+            var mOld = /oldest\s+(\d+)\s*\u5206\u949f/.exec(part);
+            if (mOld) {
+                var om = parseInt(mOld[1], 10);
+                set("ttOldest", om + " \u5206\u949f", om > 360 ? " mon-ok" : "", "ttproxy \u73b0\u7b7e\u515c\u5e95");
+            } else {
+                set("ttOldest", "\u2013", "", "\u73b0\u7b7e\u515c\u5e95");
+            }
+
+            var chips = [];
+            if (expoN) chips.push(["\u5934\u6761\u89c6\u9891", String(expoN)]);
+            if (cacheN) chips.push(["\u7f13\u5b58", String(cacheN)]);
+            var cbox = document.getElementById("ttChips");
+            if (cbox) cbox.innerHTML = chips.map(function (it) {
+                var bad = (it[0] === "\u5934\u6761\u89c6\u9891" && parseInt(it[1], 10) < 20) ? " mon-chip-bad" : "";
+                return '<span class="mon-chip' + bad + '"><span>' + _monEsc(it[0]) + '</span><b>' + _monEsc(it[1]) + '</b></span>';
+            }).join("");
+        }
+
         async function loadMonitor() {
             var stamp = document.getElementById("monStamp");
             if (!stamp) return;
             var hgStamp = document.getElementById("hgStamp");
+            var ttStamp = document.getElementById("ttStamp");
             stamp.textContent = "正在读取…";
             if (hgStamp) hgStamp.textContent = "正在读取…";
+            if (ttStamp) ttStamp.textContent = "正在读取…";
             var txt = "";
             try {
                 var r = await fetch("/monitor/alert?t=" + Date.now(), { cache: "no-store" });
@@ -17010,13 +17164,16 @@ if(success){
             } catch (e) {
                 stamp.textContent = "取不到";
                 if (hgStamp) hgStamp.textContent = "取不到";
+                if (ttStamp) ttStamp.textContent = "取不到";
                 ["monStatus", "monRun", "monAge", "monProbe",
-                 "hgStatus", "hgAge", "hgTotal", "hgProbe", "hgExpire"].forEach(function (id) {
+                 "hgStatus", "hgAge", "hgTotal", "hgProbe", "hgExpire",
+                 "ttStatus", "ttAge", "ttTotal", "ttWarm", "ttOldest"].forEach(function (id) {
                     var el = document.getElementById(id);
                     if (el) { el.textContent = "–"; el.className = "mon-n"; }
                 });
                 document.getElementById("monStatusSub").textContent = "取不到";
                 document.getElementById("hgStatusSub").textContent = "取不到";
+                document.getElementById("ttStatusSub").textContent = "取不到";
                 document.getElementById("monBlocks").innerHTML =
                     '<div class="visit-empty">连不上监控源（' + _monEsc(e.message) + '）。'
                     + '链路是 主 VPS nginx → 8.133.174.172/alert，小鸡停机或 dyproxy 卡死时就长这样；'
@@ -17105,9 +17262,112 @@ if(success){
             }).join("");
 
             renderHongguo(txt);
+            renderToutiao(txt);
 
             stamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
             if (hgStamp) hgStamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+            if (ttStamp) ttStamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        }
+
+        // ===== 微信抓源 / IPTV 接收：Alert 日志展示板 =====
+        var _wxAlertData = null;
+        function _wxEsc(s) {
+            return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+            });
+        }
+        function _wxAgo(ts) {
+            var d = Math.max(0, Date.now() / 1000 - Number(ts || 0));
+            if (d < 60) return Math.round(d) + " 秒前";
+            if (d < 3600) return Math.round(d / 60) + " 分钟前";
+            if (d < 86400) return Math.round(d / 3600) + " 小时前";
+            return Math.round(d / 86400) + " 天前";
+        }
+        async function loadWxAlert(force) {
+            var stamp = document.getElementById("wxAlertStamp");
+            if (!stamp) return;
+            stamp.textContent = "正在读取…";
+            try {
+                var r = await fetch("/monitor/alert-log?t=" + Date.now(), { cache: "no-store" });
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                var txt = await r.text();
+                if (/^#EXTM3U/.test(txt.trim())) throw new Error("返回播放列表，nginx 未配置 /monitor/alert-log");
+                _wxAlertData = JSON.parse(txt);
+            } catch (e) {
+                stamp.textContent = "取不到";
+                var tb = document.getElementById("wxAlertTable");
+                if (tb) tb.innerHTML = '<div class="visit-empty">连不上告警日志（' + _wxEsc(e.message) + '）。</div>';
+                return;
+            }
+            renderWxAlert();
+            stamp.textContent = "读取于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        }
+        function _wxActiveChecks(status) {
+            var out = [];
+            ["wx_local", "iptv_receive"].forEach(function (k) {
+                var s = status[k] || {};
+                (s.checks || []).forEach(function (c) {
+                    if (!c.ok && c.level && c.level !== "ok") out.push({ src: k, level: c.level, name: c.name || "", msg: c.msg || "" });
+                });
+            });
+            return out;
+        }
+        function renderWxAlert() {
+            var d = _wxAlertData || { entries: [], status: {} };
+            var entries = d.entries || [];
+            var status = d.status || {};
+            var lv = (document.getElementById("wxAlertLevel") || {}).value || "";
+            var worst = "ok", parts = [];
+            ["wx_local", "iptv_receive"].forEach(function (k) {
+                var s = status[k];
+                if (!s) { parts.push((k === "wx_local" ? "本机抓源" : "IPTV 接收") + "：未上报"); return; }
+                parts.push((k === "wx_local" ? "本机抓源" : "IPTV 接收") + "：" + (s.state || "?"));
+                if (s.state === "bad" || s.state === "error") worst = "bad";
+                else if (s.state === "warn" && worst !== "bad") worst = "warn";
+            });
+            var stEl = document.getElementById("wxAlertState");
+            if (stEl) { stEl.textContent = worst === "ok" ? "OK" : (worst === "warn" ? "WARN" : "BAD"); stEl.className = "mon-n" + (worst === "ok" ? " mon-ok" : " mon-bad"); }
+            var stSub = document.getElementById("wxAlertStateSub");
+            if (stSub) stSub.textContent = parts.join(" · ") || "alert-log";
+            var act = _wxActiveChecks(status);
+            var ne = act.filter(function (x) { return x.level === "error"; }).length;
+            var nw = act.filter(function (x) { return x.level === "warning"; }).length;
+            var e1 = document.getElementById("wxAlertErr"); if (e1) { e1.textContent = String(ne); e1.className = "mon-n" + (ne ? " mon-bad" : " mon-ok"); }
+            var e2 = document.getElementById("wxAlertWarn"); if (e2) { e2.textContent = String(nw); e2.className = "mon-n" + (nw ? " mon-bad" : " mon-ok"); }
+            var e3 = document.getElementById("wxAlertTotal"); if (e3) e3.textContent = String(entries.length);
+            var e4 = document.getElementById("wxAlertLast");
+            if (e4) e4.textContent = entries.length ? _wxAgo(entries[0].ts) : "–";
+            var e5 = document.getElementById("wxAlertLastSub");
+            if (e5) e5.textContent = entries.length ? ((entries[0].code || "") + " · " + (entries[0].time || "").slice(11, 19)) : "暂无事件";
+            var chips = [];
+            chips.push(["本机抓源", status.wx_local ? String(status.wx_local.state || "?") : "未上报"]);
+            chips.push(["IPTV 接收", status.iptv_receive ? String(status.iptv_receive.state || "?") : "未上报"]);
+            chips.push(["未恢复错误", String(ne)]);
+            chips.push(["未恢复警告", String(nw)]);
+            var cb = document.getElementById("wxAlertChips");
+            if (cb) cb.innerHTML = chips.map(function (it) {
+                var bad = /bad|warn|未上报|[1-9]/.test(String(it[1])) ? " mon-chip-bad" : "";
+                return '<span class="mon-chip' + bad + '"><span>' + _wxEsc(it[0]) + '</span><b>' + _wxEsc(it[1]) + '</b></span>';
+            }).join("");
+            var list = entries.filter(function (x) { return !lv || x.level === lv; });
+            var fi = document.getElementById("wxAlertFilterInfo");
+            if (fi) fi.textContent = "共 " + entries.length + " 条，显示 " + Math.min(list.length, 100) + " 条" + (lv ? "（" + lv + "）" : "");
+            var rows = list.slice(0, 100).map(function (x) {
+                var cls = x.level === "error" ? "mon-bad" : (x.level === "warning" ? "mon-warn" : "mon-ok");
+                return '<tr><td>' + _wxEsc((x.time || "").slice(5)) + '</td>'
+                    + '<td class="' + cls + '">' + _wxEsc(x.level || "") + '</td>'
+                    + '<td>' + _wxEsc(x.source || "") + '</td>'
+                    + '<td>' + _wxEsc(x.code || "") + '</td>'
+                    + '<td>' + _wxEsc(x.msg || "") + '</td></tr>';
+            }).join("");
+            var tb = document.getElementById("wxAlertTable");
+            if (tb) tb.innerHTML = rows
+                ? '<table class="tbl-min"><thead><tr><th>时间</th><th>级别</th><th>来源</th><th>代码</th><th>内容</th></tr></thead><tbody>' + rows + '</tbody></table>'
+                : '<div class="visit-empty">暂无告警事件（链路状态正常时不会有新记录）。</div>';
+            var actList = act.slice(0, 20);
+            if (actList.length && fi) {
+                fi.textContent += " ｜ 当前未恢复：" + actList.map(function (x) { return x.src + ":" + x.name; }).join("、");
+            }
         }
 
         // 切到统计 / 监控页时才拉数据（避免每次进后台都多几个请求）
@@ -17118,7 +17378,7 @@ if(success){
             window.switchSettingsTab = function (index) {
                 old(index);
                 if (index === 8) { _visitLoaded = true; loadVisitStats(); }
-                if (index === 9) { _monLoaded = true; loadMonitor(); }
+                if (index === 9) { _monLoaded = true; loadMonitor(); loadWxAlert(); }
 
             };
         })();
